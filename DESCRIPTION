@@ -1,0 +1,48 @@
+Package: svytmle
+Type: Package
+Title: Survey-Weighted Cross-Fitted TMLE with Design-Based Variance
+Version: 0.1.0
+Authors@R: c(
+    person("M Ehsan", "Karim", role = c("aut", "cre"),
+           email = "YOUR_EMAIL@EXAMPLE.COM",
+           comment = c(affiliation = "University of British Columbia")))
+Description: Estimates the population average treatment effect (ATE) from
+    complex survey data with a cross-fitted, survey-weighted Targeted Maximum
+    Likelihood Estimator (TMLE) and a design-based (Taylor-series
+    linearization) variance that treats the first-stage sampling unit (PSU)
+    as the independent unit. The default estimator is the certified recipe of
+    Karim (2025, submitted): PSU-level cross-fitting with within-stratum
+    cyclic fold allocation, unweighted out-of-fold nuisance fits (valid under
+    sampling ignorability), truncation of the out-of-fold propensity to
+    [0.05, 0.95], survey weights entering only at the targeting and variance
+    steps, an arm-specific two-parameter logistic fluctuation (epsilon0,
+    epsilon1) on the clever covariates (H0W, H1W) via the 'tmle' engine, an
+    unweighted reconstruction of the per-unit efficient influence function
+    from the targeted nuisances, and confidence intervals on a t reference
+    with design degrees of freedom (number of PSUs minus number of strata).
+    Comparison arms (single-fit weighted TMLE with and without the clustered
+    design variance, an unweighted TMLE, and an internal-cross-validation
+    arm) reproduce the paper's five-arm benchmark.
+License: GPL (>= 3)
+URL: https://github.com/ehsanx/Survey-TMLE-codes
+Encoding: UTF-8
+Depends:
+    R (>= 4.1),
+    SuperLearner
+Imports:
+    survey,
+    surveyCV,
+    tmle,
+    stats,
+    utils
+Suggests:
+    earth,
+    glmnet,
+    gam,
+    testthat (>= 3.0.0),
+    knitr,
+    rmarkdown
+VignetteBuilder: knitr
+Config/testthat/edition: 3
+Roxygen: list(markdown = TRUE)
+RoxygenNote: 7.3.3

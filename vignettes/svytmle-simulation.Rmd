@@ -1,0 +1,113 @@
+---
+title: "Quickstart: survey-TMLE on a simulated complex survey"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Quickstart: survey-TMLE on a simulated complex survey}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+```
+
+`svytmle()` estimates the population average treatment effect (ATE, risk
+difference) from complex survey data, with a design-based (Taylor
+linearization) variance that treats the first-stage sampling unit (PSU) as
+the independent unit. This vignette walks through the estimator on a
+simulated stratified two-stage survey where the truth is known — the same
+data-generating process as the paper's simulation study.
+
+## Simulate a complex survey with known truth
+
+`make_population()` builds a fixed finite population (10 strata, 60
+population PSUs per stratum) with PSU-level random intercepts in the
+confounders, the treatment, and the outcome; `draw_sample()` draws one
+stratified two-stage sample with unequal, design-exact weights
+(informative: high-effect strata are oversampled).
+
+```{r sim}
+library(svytmle)
+pop <- make_population("standard", "simple", truth_M = 2e4L)
+pop
+obs <- draw_sample(pop, sample_seed = 7L)
+str(attr(obs, "checks"))
+```
+
+The estimand is the super-population ATE, `pop$truth$psi`.
+
+## The certified estimator
+
+Declare the design with `survey::svydesign()` and call `svytmle()`. The
+default `arms = "cf"` is the paper's certified cross-fitted estimator:
+
+* **PSU-level cross-fitting** — folds are whole PSUs within strata
+  (balanced within-stratum allocation: fold sizes follow the cyclic
+  pattern, the assignment is randomized; with 2 PSUs per stratum this
+  becomes leave-one-PSU-per-stratum-out);
+* **unweighted out-of-fold nuisance fits** (valid under sampling
+  ignorability), with out-of-fold propensities truncated to `[0.05, 0.95]`;
+* **survey weights only at the targeting and variance steps** — targeting
+  is the `tmle` engine's arm-specific two-parameter fluctuation
+  (epsilon~0~, epsilon~1~) on the clever covariates (H0W, H1W);
+* **design-based variance** from the unweighted per-unit efficient
+  influence function via `survey::svymean`, with a t-reference CI on the
+  design degrees of freedom (#PSUs − #strata).
+
+We use a single-learner library here so the vignette builds quickly; the
+paper's NHANES analyses use `c("SL.glm", "SL.earth", "SL.glmnet")` (the
+package default).
+
+```{r fit}
+des <- survey::svydesign(ids = ~cluster, strata = ~strata,
+                         weights = ~weight, data = obs)
+set.seed(1)
+fit <- svytmle(des, outcome = "Y", treatment = "A",
+               covariates = c("L1", "L2", "L3", "L4"),
+               learners = "SL.glm")
+fit
+cat("truth:", round(pop$truth$psi, 4), "\n")
+```
+
+## The five-arm benchmark
+
+`arms = "all"` reproduces the paper's comparison arms in the paper's exact
+run order — *Fully-Aware* (weighted single fit + clustered design SE),
+*Partially-Aware* (same point estimate, SE ignores clustering),
+*Non-Aware* (unweighted TMLE, iid SE), *Fully-Aware-CV* (internal
+cross-validation; needs a multi-learner library, so it is skipped in this
+single-learner run), then the certified *Fully-Aware-CF*.
+
+```{r arms}
+set.seed(1)
+all5 <- svytmle(des, outcome = "Y", treatment = "A",
+                covariates = c("L1", "L2", "L3", "L4"),
+                learners = "SL.glm", arms = "all")
+knitr::kable(all5$results, digits = 4)
+```
+
+Three things to read off this table (they mirror the paper's simulation
+findings):
+
+* the **unweighted** arm is biased for the population ATE under an
+  informative design (the weights fix the sampling-induced confounding of
+  the covariate distribution);
+* ignoring **clustering** (Partially-Aware) understates the SE and uses
+  the wrong reference distribution (df = n − 1 instead of the design df);
+* with a *simple, well-specified* library all design-aware arms agree —
+  the value of PSU-level cross-fitting appears when the library is
+  flexible/adaptive (in the paper's ladder, single-fit ML collapses to
+  ~0.2 coverage at the most flexible rung while the cross-fitted arm
+  remains valid — if conservative there, coverage ≈ 0.99 with
+  SE/SD ≈ 1.4; see the paper's Figure 1).
+
+## Reproducibility contract
+
+All randomness (fold assignment, SuperLearner cross-validation) comes from
+R's RNG: `set.seed()` immediately before `svytmle()` makes the fit
+deterministic. No random numbers are consumed between your `set.seed()`
+and the engine, and `arms = "all"` runs the arms in the paper's exact
+order — this is what lets the package reproduce the paper's as-run NHANES
+numbers exactly (see the NHANES vignettes, which also note the one
+documented exception — the since-refined CV comparison arm — and
+`system.file("equivalence", package = "svytmle")`).

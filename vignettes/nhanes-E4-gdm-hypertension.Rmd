@@ -1,0 +1,87 @@
+---
+title: "NHANES E4: gestational diabetes history and hypertension"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{NHANES E4: gestational diabetes history and hypertension}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+prev <- read.csv(system.file("extdata", "nhanes_five_arm_preview.csv",
+                             package = "svytmle"))
+```
+
+The fourth NHANES illustration, a deliberately **hardened** version of a
+published example: **history of gestational diabetes** (GDM) and
+**hypertension** among ever-pregnant, non-diabetic women aged ≥ 20,
+pooling six cycles (2007–2018). Analytic domain n = 10,956; 184 PSUs in
+90 strata (design df = 94). The exposure is **rare** (6.2% unweighted,
+6.6% weighted), which makes this the overlap-limited example; outcome
+prevalence 51.0% (47.6% weighted).
+
+"Hardened" means the adjustment set was rebuilt on causal grounds: age,
+race/ethnicity, education, PIR, cycle, parity and reproductive history
+(number of pregnancies, age at first birth, menopause), family history of
+diabetes, smoking, and BMI — while *excluding* subsequent diabetes (a
+mediator; used only as a cohort exclusion), antihypertensive medication
+(part of the outcome definition), prevalent CVD (a collider), and
+metabolic labs (mediators). BMI is retained as a *proxy* for unmeasured
+pre-pregnancy adiposity (see the caveats).
+
+## Reproducing the analysis
+
+Build `E4_imputed.rds` with the public pipeline
+(<https://github.com/ehsanx/Survey-TMLE-codes>, `nhanes/R/00–02`), then:
+
+```{r, eval = FALSE}
+library(svytmle)
+obs <- readRDS("nhanes/analytic/E4_imputed.rds")
+des <- survey::svydesign(ids = ~SDMVPSU, strata = ~SDMVSTRA,
+                         weights = ~WTMEC_POOLED, data = obs, nest = TRUE)
+set.seed(20260607)
+fit <- svytmle(des, outcome = "Y", treatment = "A",
+               covariates = attr(obs, "covs"),
+               subset = ~ inpop, arms = "all")
+fit$results
+summary(fit)   # note the out-of-fold propensity range
+```
+
+## Results (as-run)
+
+```{r, echo = FALSE}
+knitr::kable(prev[prev$example == "E4", -(1:2)], row.names = FALSE,
+             caption = "E4, five arms (single-imputation preview).")
+```
+
+Under the seed above the package reproduces every row of this table
+exactly except Fully-Aware-CV, which the as-run preview computed with a
+since-refined recipe (CV nuisances are now fit unweighted on real-data
+domains); re-running moves that comparison row by a few thousandths
+(0.007 → 0.004 — E4 stays null in every arm).
+
+**Reading it:** null in every arm — the hardened adjustment set does not
+support an association in these data. The cross-fitted and
+internal-CV arms give smaller point estimates (0.006, 0.007) than the
+single-fit arms (0.020–0.025), a pattern consistent with single-fit
+flexible learners absorbing a little of the rare-exposure noise. The
+certified 0.05 lower truncation bound binds here as it does in E2 and
+E3 — but E4 is where the floor matters most: the rare exposure drives
+the *single-fit* propensity minimum to 0.001, and the truncated
+out-of-fold range (visible in `summary(fit)`) is the honest summary of
+how much the reported estimate leans on the truncation choice — exactly
+the situation where the paper recommends reporting the propensity range
+alongside the estimate.
+
+## Caveats
+
+* Single-imputation preview; the paper's MI (m = 40) Table 2 agrees
+  (certified cross-fitted estimate 0.002, null). E4 has the highest
+  covariate missingness (~29% incomplete), which drove the paper's
+  m = 40 choice.
+* BMI here is *measured at interview*, a proxy for pre-pregnancy
+  adiposity that may be partly a mediator; omitting it moves the
+  certified estimate from 0.006 to 0.031 — still null (paper, Web
+  Appendix F sensitivity).
+* Illustration of the estimator, not a substantive epidemiologic claim.

@@ -1,0 +1,85 @@
+---
+title: "NHANES E3: e-cigarette use and hypertension"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{NHANES E3: e-cigarette use and hypertension}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+prev <- read.csv(system.file("extdata", "nhanes_five_arm_preview.csv",
+                             package = "svytmle"))
+```
+
+The paper's headline NHANES illustration: **e-cigarette use**
+(ever-vaped vs never) and **hypertension** (mean SBP ≥ 130 or DBP ≥ 80,
+or diagnosis, or antihypertensive medication) among adults aged ≥ 20.
+The e-cigarette items exist only in the 2015–2016 and 2017–2018 cycles,
+so this is a **two-cycle** analysis (MEC weights `WTMEC2YR / 2`):
+analytic domain n = 10,736; **60 PSUs in 30 strata, design df = 30** —
+a sharp reminder that the effective sample size of a design-based
+analysis is the number of PSUs, not the number of respondents. Exposure
+prevalence 18.1% and outcome prevalence 55.2% in the analytic sample
+(unweighted; survey-weighted: 21.6% and 49.9%).
+
+Adjustment covariates: age, sex, race/ethnicity, education, family income
+(PIR), cycle, combustible smoking (status and cigarettes/day — the key
+confounder), BMI, physical activity, and diabetes (a pre-exposure
+confounder here).
+
+## Reproducing the analysis
+
+Build `E3_imputed.rds` with the public pipeline
+(<https://github.com/ehsanx/Survey-TMLE-codes>, `nhanes/R/00–02`), then:
+
+```{r, eval = FALSE}
+library(svytmle)
+obs <- readRDS("nhanes/analytic/E3_imputed.rds")
+des <- survey::svydesign(ids = ~SDMVPSU, strata = ~SDMVSTRA,
+                         weights = ~WTMEC_POOLED, data = obs, nest = TRUE)
+set.seed(20260607)
+fit <- svytmle(des, outcome = "Y", treatment = "A",
+               covariates = attr(obs, "covs"),
+               subset = ~ inpop, arms = "all")
+fit$results
+```
+
+## Results (as-run)
+
+```{r, echo = FALSE}
+knitr::kable(prev[prev$example == "E3", -(1:2)], row.names = FALSE,
+             caption = "E3, five arms (single-imputation preview).")
+```
+
+Under the seed above the package reproduces every row of this table
+exactly except Fully-Aware-CV, which the as-run preview computed with a
+since-refined recipe (CV nuisances are now fit unweighted on real-data
+domains). Re-running that comparison row today gives 0.041 with an
+interval whose lower limit sits marginally above zero (≈ 0.0004, vs the
+preview's −0.0013) — a reminder of how fragile borderline significance
+is at df = 30. The certified cross-fitted arm, the paper's primary, is
+reproduced exactly and remains null either way.
+
+**Reading it:** this is the example where the analysis *changes
+qualitatively* with the design. The unweighted Non-Aware arm reports a
+risk difference of 0.069 with an interval clearly excluding zero. Every
+design-aware arm is null. The change happens at the **weighting** step:
+the Partially-Aware arm — weighted but with no clustering adjustment,
+and no cross-fitting — already moves the point estimate to 0.031.
+Clustering then widens the interval honestly (df = 30), and the certified
+cross-fitted arm agrees (0.038, CI −0.003 to 0.078). The design-aware
+analyses do not support an association that the convenience-sample-style
+analysis would have reported.
+
+## Caveats
+
+* Single-imputation preview; the paper's MI (m = 40) Table 2 carries the
+  same conclusion (certified cross-fitted estimate 0.033, null).
+* The exposure contrast is **ever**-vaped vs never; a current-use
+  (past-30-day) contrast is noted as a sensitivity in the paper's design
+  but is not part of the reported results.
+* With df = 30, t-quantiles matter (the 97.5% t quantile is 2.04, not
+  1.96); `svytmle()` does this automatically.
+* Illustration of the estimator, not a substantive epidemiologic claim.

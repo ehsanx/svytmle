@@ -1,0 +1,96 @@
+---
+title: "NHANES E1: short sleep and obesity"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{NHANES E1: short sleep and obesity}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+prev <- read.csv(system.file("extdata", "nhanes_five_arm_preview.csv",
+                             package = "svytmle"))
+```
+
+The first of the paper's four NHANES illustrations: the association between
+**short sleep** (\< 7 h vs healthy 7–9 h) and **obesity**
+(BMI ≥ 30) among adults aged ≥ 20, pooling six NHANES cycles
+(2007–2008 through 2017–2018; MEC weights `WTMEC2YR / 6`). Analytic domain
+n = 30,983 inside the full MEC sample (n = 57,414); 184 PSUs in 90 strata,
+so the design df are 184 − 90 = 94. Exposure prevalence 36.6% and outcome
+prevalence 38.3% in the analytic sample (unweighted; survey-weighted:
+33.2% and 37.5%).
+
+Adjustment covariates (one-hot encoded by `svytmle()`): age, sex,
+race/ethnicity, education, family income (PIR), cycle, smoking, marital
+status, physical activity, and PHQ-9 depression score (a *confounder* of
+sleep→obesity here, not a mediator). BMI is the outcome, so it is not
+adjusted for.
+
+## Reproducing the analysis
+
+The analytic frames are built from public NHANES files by the paper's
+pipeline (not shipped with the package; ~1.4 MB each). To rebuild them,
+run scripts `00_download_cache.R` → `01_build_analytic.R` → `02_impute.R`
+of the public code repository
+(<https://github.com/ehsanx/Survey-TMLE-codes>, `nhanes/R/`), which pull
+the raw tables with the `nhanesA` package and produce
+`E1_imputed.rds` (a single-imputation analytic frame with attributes
+`covs` — the covariate names — and the domain indicator `inpop`).
+
+```{r, eval = FALSE}
+library(svytmle)
+obs <- readRDS("nhanes/analytic/E1_imputed.rds")   # from the pipeline above
+des <- survey::svydesign(ids = ~SDMVPSU, strata = ~SDMVSTRA,
+                         weights = ~WTMEC_POOLED, data = obs, nest = TRUE)
+set.seed(20260607)        # the paper's seed
+fit <- svytmle(des,
+               outcome    = "Y",                  # obesity (BMI >= 30)
+               treatment  = "A",                  # short sleep
+               covariates = attr(obs, "covs"),
+               subset     = ~ inpop,              # adults >= 20, complete sleep+BMI
+               arms       = "all")                # the paper's five-arm benchmark
+fit$results
+```
+
+Note the domain is selected with `subset = ~ inpop` on the FULL design —
+the certified recipe computes the domain variance by subsetting the
+design, not the data, so PSUs partially intersecting the domain
+contribute correctly.
+
+## Results (as-run)
+
+The table below is the as-run five-arm result. Under the seed above this
+package reproduces its certified Fully-Aware-CF row — and the
+Fully-Aware, Partially-Aware and Non-Aware rows — exactly (the package's
+equivalence gate, `system.file("equivalence", package = "svytmle")`).
+The Fully-Aware-CV row is the one exception: the as-run preview predates
+a refinement of that comparison arm (its nuisances are now fit
+unweighted on real-data domains, like the certified arm), so re-running
+today moves the CV row — only trivially here (≤ 0.0002; the E1
+conclusion is unchanged). Risk differences, design-based 95% t CIs.
+
+```{r, echo = FALSE}
+knitr::kable(prev[prev$example == "E1", -(1:2)], row.names = FALSE,
+             caption = "E1, five arms (single-imputation preview).")
+```
+
+**Reading it:** E1 is the stable example — all five arms estimate a risk
+difference of about +0.035 to +0.036 with intervals excluding zero. With
+ample overlap (the fitted propensities stay well inside the unit
+interval) and a strong, simple signal, weighting, clustering, and
+cross-fitting all leave the conclusion unchanged; the design-aware arms
+mainly widen the interval honestly (df = 94 instead of 30,982).
+
+## Caveats
+
+* These are the **single-imputation** preview numbers. The paper's
+  headline Table 2 uses multiple imputation (m = 40, Rubin's rules); the
+  MI and single-imputation results agree closely (differences ≤ 0.005)
+  and no conclusion changes.
+* A sensitivity analysis omitting the PHQ-9 covariate (in case depression
+  is partly a mediator) leaves the estimate significant (0.036 → 0.040;
+  paper, Web Appendix F).
+* As in the paper, this is an *illustration* of the estimator on a
+  plausible adjustment set, not a substantive epidemiologic claim.

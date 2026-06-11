@@ -1,0 +1,10 @@
+.Rproj.user
+.Rhistory
+.RData
+.Ruserdata
+*.tar.gz
+/doc/
+/Meta/
+inst/doc
+equivalence_svytmle_nhanes_*.rds
+equivalence_nhanes_progress.csv
