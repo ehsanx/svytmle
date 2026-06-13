@@ -16,3 +16,13 @@
   order; equivalence with the reference implementation is verified by the
   tests in `tests/testthat/` and the scripts in `inst/equivalence/`.
 * Ships the paper's simulation DGP (`make_population()`, `draw_sample()`).
+* Tier-1 estimand feature: the engine now exposes the per-arm targeted means and
+  influence functions (`diagnostics$arms`, additive and non-breaking -- the scalar
+  ATE and its EIF are byte-identical), and the new exported `delta_rr_or()` turns
+  them into design-based delta-method Wald intervals for the **risk ratio** and
+  **odds ratio** (binary) or the **ratio of means** (continuous). `run_estimators()`
+  gains a `family` argument (`"binomial"` default, `"gaussian"` for a bounded
+  continuous outcome via the [0,1] device), threaded through every arm. Theory:
+  the RR/OR + bounded-continuous corollary (paper Web Appendix A). _P5 TODO before
+  CRAN: regenerate `man/` via `devtools::document()`, add `tidy()`/`broom`,
+  `confint(level=)`, and the S3 wiring of `delta_rr_or()` into the `svytmle` object._
