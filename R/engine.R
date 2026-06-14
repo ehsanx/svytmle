@@ -68,7 +68,14 @@
   QAs <- ifelse(A == 1, Q1s, Q0s)
   H   <- A / g1 - (1 - A) / (1 - g1)
   psi <- weighted.mean(Q1s - Q0s, w)
-  list(psi = psi, eif = H * (Y - QAs) + (Q1s - Q0s) - psi)
+  # per-arm decomposition (for RR/OR + continuous; additive, non-breaking: D1 - D0
+  # reproduces the contrast EIF below and psi1 - psi0 the scalar psi exactly, so
+  # existing callers that read only $psi/$eif are unaffected).
+  psi1 <- weighted.mean(Q1s, w); psi0 <- weighted.mean(Q0s, w)
+  eif1 <- (A / g1)             * (Y - Q1s) + Q1s - psi1
+  eif0 <- ((1 - A) / (1 - g1)) * (Y - Q0s) + Q0s - psi0
+  list(psi = psi, eif = H * (Y - QAs) + (Q1s - Q0s) - psi,
+       psi1 = psi1, psi0 = psi0, eif1 = eif1, eif0 = eif0)
 }
 
 # ---- design SE of an EIF: Eq 8 (clustered) or weighted-no-cluster ------------
@@ -125,9 +132,9 @@ make_cf_folds <- function(strata, cluster, V) {
 # regardless of V) and the final fit is on all data either way, so V=2 is
 # statistically identical to V=10 but ~5x cheaper -- a free speedup on the
 # single-learner rungs (L1, L4). Multi-learner libraries keep the default CV.
-.sl <- function(Y, X, weights = NULL, learners) {
+.sl <- function(Y, X, weights = NULL, learners, family = binomial()) {
   cvc <- if (length(learners) == 1L) list(V = 2L) else list()
-  fit <- SuperLearner(Y = Y, X = X, family = binomial(), SL.library = learners,
+  fit <- SuperLearner(Y = Y, X = X, family = family, SL.library = learners,
                       obsWeights = if (is.null(weights)) rep(1, length(Y)) else weights,
                       cvControl = cvc)
   function(newX) as.numeric(predict(fit, newdata = newX)$pred)
@@ -140,7 +147,7 @@ make_cf_folds <- function(strata, cluster, V) {
 # to the certified reference implementation.
 run_estimators <- function(obs, learners = "SL.glm", V_cf = 5L, inner_cv_folds = 5L,
                            g_oof_bound = 0.05, W_cols = c("L1", "L2", "L3", "L4"),
-                           nest = FALSE, inpop = NULL,
+                           nest = FALSE, inpop = NULL, family = "binomial",
                            arms = c("fa", "pa", "na", "cv", "cf")) {
   # [PKG-EDIT] arm guards (no RNG is consumed by these checks)
   arms  <- match.arg(arms, several.ok = TRUE)
@@ -158,6 +165,11 @@ run_estimators <- function(obs, learners = "SL.glm", V_cf = 5L, inner_cv_folds =
   W   <- d[, W_cols, drop = FALSE]
   XA  <- d[, c("A", W_cols), drop = FALSE]
   Xa1 <- data.frame(A = 1, W); Xa0 <- data.frame(A = 0, W)
+  # Outcome family: 'binomial' (binary, default) or 'gaussian' (bounded continuous,
+  # the [0,1] device). The treatment (g) model is ALWAYS binomial; Qfam/qbound are
+  # the Q-side family + truncation, the latter skipped for gaussian.
+  Qfam   <- if (identical(family, "gaussian")) gaussian() else binomial()
+  qbound <- if (identical(family, "gaussian")) function(Q) Q else function(Q) pmin(pmax(Q, 1e-3), 1 - 1e-3)
   # variance closure: simulation path uses the domain rows directly; domain path
   # builds the FULL design and subset()s it to inpop.
   se_des <- function(eif, clustered)
@@ -167,7 +179,7 @@ run_estimators <- function(obs, learners = "SL.glm", V_cf = 5L, inner_cv_folds =
 
   ## ---- Fully-Aware + Partially-Aware (shared weighted tmle fit) ----
   if (do_fa) {                                               # [PKG-EDIT] guard
-    fa <- tmle(Y = d$Y, A = d$A, W = W, family = "binomial", obsWeights = w,
+    fa <- tmle(Y = d$Y, A = d$A, W = W, family = family, obsWeights = w,
                Q.SL.library = learners, g.SL.library = learners)
     e_fa <- .eif_from_tmle(fa, d$Y, d$A, w)
     if ("fa" %in% arms) {                                    # [PKG-EDIT] guard
@@ -182,7 +194,7 @@ run_estimators <- function(obs, learners = "SL.glm", V_cf = 5L, inner_cv_folds =
 
   ## ---- Non-Aware (unweighted) ----
   if (do_na) {                                               # [PKG-EDIT] guard
-    na <- tmle(Y = d$Y, A = d$A, W = W, family = "binomial",
+    na <- tmle(Y = d$Y, A = d$A, W = W, family = family,
                Q.SL.library = learners, g.SL.library = learners)
     e_na <- .eif_from_tmle(na, d$Y, d$A, rep(1, n))
     res$NonAware <- data.frame(method = "Non-Aware", b = e_na$psi,
@@ -200,14 +212,14 @@ run_estimators <- function(obs, learners = "SL.glm", V_cf = 5L, inner_cv_folds =
     # only in internal-CV vs cross-fitting and the weighted full-sample fit cannot
     # separate (cf. the E2/L2 sign-flip). Simulation path keeps weighted CV as a foil.
     w_cv <- if (is.null(inpop)) w else rep(1, n)
-    qg <- SuperLearner(d$Y, XA, family = binomial(), SL.library = learners,
+    qg <- SuperLearner(d$Y, XA, family = Qfam, SL.library = learners,
                        obsWeights = w_cv, cvControl = cvc)
     gg <- SuperLearner(d$A, W,  family = binomial(), SL.library = learners,
                        obsWeights = w_cv, cvControl = cvc)
     Qcv <- cbind(as.numeric(predict(qg, Xa0)$pred), as.numeric(predict(qg, Xa1)$pred))
     gcv <- pmin(pmax(as.numeric(predict(gg, W)$pred), g_oof_bound), 1 - g_oof_bound)
-    cv <- tmle(Y = d$Y, A = d$A, W = W, family = "binomial", obsWeights = w,
-               Q = pmin(pmax(Qcv, 1e-3), 1 - 1e-3), g1W = gcv)
+    cv <- tmle(Y = d$Y, A = d$A, W = W, family = family, obsWeights = w,
+               Q = qbound(Qcv), g1W = gcv)
     e_cv <- .eif_from_tmle(cv, d$Y, d$A, w)
     s_cv <- se_des(e_cv$eif, TRUE)
     res$FullyAwareCV <- data.frame(method = "Fully-Aware-CV", b = e_cv$psi, se = s_cv$se, df = s_cv$df)
@@ -219,13 +231,13 @@ run_estimators <- function(obs, learners = "SL.glm", V_cf = 5L, inner_cv_folds =
     Q0o <- Q1o <- g1o <- numeric(n)
     for (v in sort(unique(fold))) {
       tr <- which(fold != v); ho <- which(fold == v)
-      qf <- .sl(d$Y[tr], XA[tr, ], weights = NULL, learners)   # UNWEIGHTED (ignorability)
-      gf <- .sl(d$A[tr], W[tr, ],  weights = NULL, learners)
+      qf <- .sl(d$Y[tr], XA[tr, ], weights = NULL, learners, family = Qfam)        # UNWEIGHTED (ignorability)
+      gf <- .sl(d$A[tr], W[tr, ],  weights = NULL, learners, family = binomial())
       Q1o[ho] <- qf(Xa1[ho, ]); Q0o[ho] <- qf(Xa0[ho, ]); g1o[ho] <- gf(W[ho, ])
     }
     g1o <- pmin(pmax(g1o, g_oof_bound), 1 - g_oof_bound)
-    Qoo <- pmin(pmax(cbind(Q0o, Q1o), 1e-3), 1 - 1e-3)
-    cf <- tmle(Y = d$Y, A = d$A, W = W, family = "binomial", obsWeights = w,
+    Qoo <- qbound(cbind(Q0o, Q1o))
+    cf <- tmle(Y = d$Y, A = d$A, W = W, family = family, obsWeights = w,
                Q = Qoo, g1W = g1o)                                # weighted POOLED targeting
     e_cf <- .eif_from_tmle(cf, d$Y, d$A, w)
     s_cf <- se_des(e_cf$eif, TRUE)
@@ -249,9 +261,16 @@ run_estimators <- function(obs, learners = "SL.glm", V_cf = 5L, inner_cv_folds =
   drow <- as.data.frame(drow)
   # g_fa / g_cf added (2026-06-07) for NHANES overlap diagnostics; the simulation
   # driver ignores them, so this is non-breaking.
+  # `arms` surfaces the per-arm psi_hat + EIF components (single-fit FA, cross-fit
+  # CF) for the RR/OR delta-method post-processor (delta_rr_or); additive.
+  arm_comp <- list()
+  if (do_fa) arm_comp[["Fully-Aware"]]    <- list(psi1 = e_fa$psi1, psi0 = e_fa$psi0,
+                                                  eif1 = e_fa$eif1, eif0 = e_fa$eif0)
+  if (do_cf) arm_comp[["Fully-Aware-CF"]] <- list(psi1 = e_cf$psi1, psi0 = e_cf$psi0,
+                                                  eif1 = e_cf$eif1, eif0 = e_cf$eif0)
   diag <- list(eif_fa = if (do_fa) e_fa$eif else NULL,
                g_fa   = if (do_fa) fa$g$g1W else NULL,
                g_cf   = if (do_cf) g1o else NULL,
-               drow   = drow)
+               drow   = drow, arms = arm_comp)
   list(results = do.call(rbind, res), diagnostics = diag)
 }
