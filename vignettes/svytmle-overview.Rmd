@@ -1,0 +1,163 @@
+---
+title: "svytmle overview: ATE, relative effects, MI, AIPW, and replicate weights"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{svytmle overview: ATE, relative effects, MI, AIPW, and replicate weights}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+set.seed(1)
+```
+
+This vignette is a fast, end-to-end tour of everything `svytmle` does, on a
+small simulated survey so it runs in seconds. The certified estimator is
+`svytmle(arms = "cf")` (binary risk difference); the remaining pieces —
+relative effects, continuous outcomes, multiple imputation, the AIPW
+comparator, and replicate-weight variances — are additive extensions. The real
+NHANES workflow is shown (not run) at the end.
+
+```{r setup}
+library(svytmle)
+pop <- make_population("standard", "simple", truth_M = 1e4L)   # small, for speed
+obs <- draw_sample(pop, sample_seed = 7L)
+des <- survey::svydesign(ids = ~cluster, strata = ~strata, weights = ~weight,
+                         data = obs)
+LIB <- "SL.glm"   # single learner, for a fast vignette
+```
+
+## 1. The certified estimator and the five-arm benchmark
+
+`arms = "cf"` is the certified cross-fitted, survey-weighted TMLE: PSU-level
+cross-fitting, unweighted out-of-fold nuisances, weighted targeting, and a
+design-based (Taylor linearization) SE on a *t* reference with the design df.
+
+```{r cf}
+set.seed(1)
+fit <- svytmle(des, outcome = "Y", treatment = "A",
+               covariates = c("L1", "L2", "L3", "L4"), learners = LIB)
+fit
+```
+
+`arms = "all"` adds the paper's comparison arms (the internal-CV arm needs a
+multi-learner library, so we add `SL.mean` here):
+
+```{r arms}
+set.seed(1)
+allfit <- svytmle(des, "Y", "A", c("L1", "L2", "L3", "L4"),
+                  learners = c("SL.glm", "SL.mean"), arms = "all")
+as.data.frame(allfit)[, c("method", "estimate", "se", "conf.low", "conf.high")]
+```
+
+## 2. Relative effects: risk ratio and odds ratio
+
+`riskratio()` / `oddsratio()` post-process a fit's per-arm components (run the
+`fa`/`cf` arms so they are stored):
+
+```{r rror}
+set.seed(1)
+fit2 <- svytmle(des, "Y", "A", c("L1", "L2", "L3", "L4"),
+                learners = LIB, arms = c("fa", "cf"))
+riskratio(fit2)
+oddsratio(fit2)
+```
+
+## 3. A continuous outcome
+
+`family = "gaussian"` targets the mean difference for a bounded continuous
+outcome (an opt-in, uncertified branch); `riskratio()` then returns the ratio
+of means.
+
+```{r gaussian}
+obs$Ycont <- pmin(pmax(0.3 * obs$Y + 0.1 * obs$L1 + 0.5, 0), 1)
+desc <- survey::svydesign(ids = ~cluster, strata = ~strata, weights = ~weight,
+                          data = obs)
+set.seed(1)
+fitg <- svytmle(desc, "Ycont", "A", c("L1", "L2", "L3", "L4"),
+                learners = LIB, family = "gaussian", arms = "cf")
+fitg$results[, c("method", "b", "se", "lcl", "ucl")]
+```
+
+## 4. Multiple imputation (Rubin pooling)
+
+`svytmle_mi()` runs the estimator on each of `M` completed-data designs and
+pools by Rubin's rules with the Barnard-Rubin df on the **survey design df**.
+In practice the list comes from `mice::complete(mids, "all")`; here we stand in
+with a few resampled designs.
+
+```{r mi}
+designs <- lapply(1:4, function(k)
+  survey::svydesign(ids = ~cluster, strata = ~strata, weights = ~weight,
+                    data = draw_sample(pop, sample_seed = 100L + k)))
+mi <- svytmle_mi(designs, "Y", "A", c("L1", "L2", "L3", "L4"),
+                 learners = LIB, seed = 1L)
+mi
+```
+
+## 5. The AIPW comparator
+
+`svyaipw()` is an independent (non-TMLE) check that the findings are not
+TMLE-specific: survey-weighted AIPW, single-fit and cross-fit, with the
+Equation-8 SE (CI basis) and a JKn replicate SE.
+
+```{r aipw}
+set.seed(1)
+ai <- svyaipw(des, "Y", "A", c("L1", "L2", "L3", "L4"), learners = LIB)
+ai$results[, c("method", "b", "se", "se_jkn", "df", "lcl", "ucl")]
+```
+
+## 6. Replicate-weight variance
+
+`variance = "replicate"` keeps the point estimate but takes the SE from a
+replicate-weight design — for surveys that ship replicate weights (BRFSS,
+NHIS-BRR, CCHS, ACS, DHS) instead of PSU/strata. A `svrepdesign` is accepted
+directly.
+
+```{r replicate}
+set.seed(1)
+rep_fit <- svytmle(des, "Y", "A", c("L1", "L2", "L3", "L4"),
+                   learners = LIB, variance = "replicate")
+rep_fit$results[, c("method", "b", "se", "df", "lcl", "ucl")]
+
+# a design that already ships replicate weights is accepted directly
+# (it forces variance = "replicate"):
+rep_des <- survey::as.svrepdesign(des, type = "JKn")
+set.seed(1)
+svytmle(rep_des, "Y", "A", c("L1", "L2", "L3", "L4"), learners = LIB)$results$se
+```
+
+## 7. Diagnostics and tidy output
+
+```{r diag}
+overlap(fit2)                 # propensity positivity / mass at the floor
+deff(fit2)                    # clustering design effect + ICC of the influence fn
+generics::tidy(fit)           # broom-style, one row per arm
+confint(fit, level = 0.90)    # re-level without refitting
+```
+
+## 8. The NHANES workflow (not run)
+
+On real data the steps are identical — build the (full) design, run on a domain
+with `subset =`, impute and pool with `svytmle_mi()`, and read relative effects.
+This block is illustrative (it needs the NHANES analytic data):
+
+```{r nhanes, eval = FALSE}
+des <- survey::svydesign(ids = ~SDMVPSU, strata = ~SDMVSTRA,
+                         weights = ~WTMEC_POOLED, data = nhanes, nest = TRUE)
+
+# certified estimate on an analytic domain
+fit <- svytmle(des, "Y", "A", covariates = covs, subset = ~inpop,
+               learners = c("SL.glm", "SL.earth", "SL.glmnet"), arms = "cf")
+
+# relative effects and a continuous outcome
+riskratio(fit); oddsratio(fit)
+svytmle(des, "BMI", "A", covs, subset = ~inpop, family = "gaussian")
+
+# multiply-imputed headline (Table 2): one design per imputation
+designs <- lapply(mice::complete(mids, "all"), function(d)
+  survey::svydesign(ids = ~SDMVPSU, strata = ~SDMVSTRA,
+                    weights = ~WTMEC_POOLED, data = d, nest = TRUE))
+svytmle_mi(designs, "Y", "A", covs, subset = ~inpop, seed = 1L)
+```

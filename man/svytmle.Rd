@@ -12,6 +12,9 @@ svytmle(
   learners = c("SL.glm", "SL.earth", "SL.glmnet"),
   subset = NULL,
   arms = "cf",
+  family = c("binomial", "gaussian"),
+  variance = c("linearization", "replicate"),
+  replicate_type = "JKn",
   cf_folds = 5L,
   inner_cv_folds = 5L,
   g_bound = 0.05,
@@ -21,8 +24,11 @@ svytmle(
 \arguments{
 \item{design}{a survey design object from \code{\link[survey:svydesign]{survey::svydesign()}} (the FULL
 design -- select analytic domains with \code{subset}, do not pass a
-\code{subset()}-ed design). Replicate-weight, PPS, and calibrated designs
-are rejected.}
+\code{subset()}-ed design). PPS and calibrated/post-stratified designs are
+rejected. A replicate-weight design (\code{\link[survey:svrepdesign]{survey::svrepdesign()}}) is accepted
+and forces \code{variance = "replicate"}; because it carries no PSU/strata, its
+cross-fitting falls back to observation-level (i.i.d.) folds, and the
+"certified" guarantee (which is PSU-level) does not apply.}
 
 \item{outcome}{name of the binary (0/1) outcome column in the design's
 variables.}
@@ -45,6 +51,28 @@ vector. Default \code{NULL} analyses the whole sample.}
 paper's five-arm benchmark, in the paper's exact run order), or a
 character subset of \code{c("fa", "pa", "na", "cv", "cf")}.}
 
+\item{family}{outcome family: \code{"binomial"} (default, the certified binary
+risk-difference estimator) or \code{"gaussian"} for a bounded continuous
+outcome (mean difference). The gaussian branch is a separate, \strong{opt-in,
+uncertified} estimator: the outcome is rescaled to \verb{[0, 1]} for the
+logistic fluctuation, the treatment model stays binomial, and the Q-side
+truncation is skipped. The certified-equivalence guarantee covers only
+the default \code{"binomial"} path.}
+
+\item{variance}{variance estimator: \code{"linearization"} (default, the certified
+design-based Taylor SE) or \code{"replicate"}, which keeps the same point
+estimate and per-unit influence function but takes the SE (and the
+t-reference df) from a replicate-weight design. \code{"replicate"} supports
+\code{arms} \code{"cf"} and/or \code{"fa"} only (the foil arms are linearization
+comparisons), and unlocks designs that ship replicate weights (BRFSS,
+NHIS-BRR, CCHS, ACS, DHS). The replicate point estimate is certified only
+on a linearization design (PSU-level cross-fitting); see \code{design}.}
+
+\item{replicate_type}{replicate scheme passed to \code{\link[survey:as.svrepdesign]{survey::as.svrepdesign()}}
+when \code{variance = "replicate"} and \code{design} is a linearization design
+(default \code{"JKn"}, the stratified delete-one-PSU jackknife). Ignored when
+\code{design} already carries replicate weights.}
+
 \item{cf_folds}{target number of cross-fitting folds \code{V} (default 5;
 reduced to the minimum PSUs-per-stratum, never below 2).}
 
@@ -54,8 +82,9 @@ reduced to the minimum PSUs-per-stratum, never below 2).}
 to targeting by the \code{"cf"} (out-of-fold) and \code{"cv"} (full-sample) arms
 (default 0.05, i.e. truncation to \verb{[0.05, 0.95]}).}
 
-\item{level}{confidence level (default 0.95). Fixed at fit time (the t
-reference uses the design df); \code{confint()} does not re-level.}
+\item{level}{confidence level (default 0.95) for the t reference (design
+df). \code{confint()} can re-level a fitted object without refitting (the df
+does not depend on the level).}
 }
 \value{
 An object of class \code{svytmle}: a list whose main element
@@ -65,7 +94,9 @@ design-based \code{se}, design \code{df}, and \code{lcl}/\code{ucl} from the t r
 certified cross-fitted arm as the primary estimate when present
 (\code{confint(fit, parm = "cf")} accepts the arm codes or the method
 labels). Diagnostics (targeting epsilon magnitudes, propensity ranges,
-effective V) are in \verb{$diagnostics}.
+effective V) are in \verb{$diagnostics}; the per-arm targeted means and
+influence functions needed for relative effects are in
+\verb{$arm_components} (see \code{\link[=riskratio]{riskratio()}} / \code{\link[=oddsratio]{oddsratio()}}).
 }
 \description{
 Estimates the population average treatment effect (risk difference) from
@@ -173,6 +204,8 @@ inference with TMLE in complex surveys: a survey design-aware variance
 estimator and application. \emph{Submitted.}
 }
 \seealso{
-\code{\link[=make_population]{make_population()}} and \code{\link[=draw_sample]{draw_sample()}} for the paper's
-simulation DGP; the package vignettes for the four NHANES analyses.
+\code{\link[=svytmle_mi]{svytmle_mi()}} for multiple-imputation (Rubin) pooling;
+\code{\link[=svyaipw]{svyaipw()}} for the AIPW comparator; \code{\link[=riskratio]{riskratio()}} / \code{\link[=oddsratio]{oddsratio()}} for
+relative effects from a fit; \code{\link[=make_population]{make_population()}} and \code{\link[=draw_sample]{draw_sample()}} for
+the paper's simulation DGP; the package vignettes for the NHANES analyses.
 }

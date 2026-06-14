@@ -34,6 +34,114 @@
   invisible(TRUE)
 }
 
+# ---------------------------------------------------------------------------
+# .prepare_engine_input(): shared design->engine-frame translation used by both
+# svytmle() and svyaipw(). Recovers the raw design columns, validates the spec,
+# routes nested-id / domain analyses, coerces the outcome (family-aware) and
+# treatment to the engine's contract, and one-hot encodes the covariates EXACTLY
+# as the certified NHANES driver did. Consumes NO random numbers (the contract:
+# nothing between the caller's set.seed() and the engine). Extracted verbatim
+# from svytmle()'s former body (the certified cf path is unchanged; guarded by
+# the equivalence tests) with the single addition of the gaussian outcome branch.
+# ---------------------------------------------------------------------------
+.prepare_engine_input <- function(design, outcome, treatment, covariates,
+                                  subset = NULL, family = "binomial",
+                                  allow_replicate = FALSE) {
+  is_rep <- inherits(design, "svyrep.design")
+  .check_design(design, allow_replicate = allow_replicate)
+  vars <- design$variables
+  n_full <- nrow(vars)
+  # A replicate-weight design carries no PSU/strata for the engine's PSU-level
+  # cross-fitting: use the full-sample weights and an observation-level fold
+  # structure (strata = 1, each row its own "PSU" -> random V-fold cross-fitting,
+  # the i.i.d. DML default). The design is still captured through its replicate
+  # weights at the variance step (.se_replicate). For a linearization design the
+  # certified PSU-level structure is recovered as usual.
+  ext  <- if (is_rep)
+    list(strata = rep(1L, n_full), cluster = seq_len(n_full),
+         weight = as.numeric(stats::weights(design, type = "sampling")),
+         source = "svrep")
+  else .design_extract(design)
+
+  if (inherits(covariates, "formula")) covariates <- all.vars(covariates)
+  if (!is.character(covariates) || length(covariates) < 1)
+    stop("`covariates` must be a character vector of column names or a ",
+         "one-sided formula.", call. = FALSE)
+  for (nm in c(outcome, treatment, covariates))
+    if (!nm %in% names(vars))
+      stop("column '", nm, "' not found in the design variables.", call. = FALSE)
+  if (outcome %in% covariates || treatment %in% covariates)
+    stop("`covariates` must not contain the outcome or treatment column.",
+         call. = FALSE)
+  if (identical(outcome, treatment))
+    stop("`outcome` and `treatment` must be different columns.", call. = FALSE)
+  if (anyDuplicated(covariates))
+    stop("`covariates` contains duplicated name(s): ",
+         paste(sQuote(unique(covariates[duplicated(covariates)])), collapse = ", "),
+         call. = FALSE)
+
+  # every stratum must contribute >= 2 first-stage PSUs (the design df and the
+  # linearization variance need them; survey would otherwise error only after
+  # the expensive nuisance fits, or silently under options(survey.lonely.psu=))
+  psu_key <- unique(data.frame(s = ext$strata, c = ext$cluster,
+                               stringsAsFactors = FALSE))
+  per_str <- table(psu_key$s)
+  if (any(per_str < 2L))
+    stop("stratum/strata ", paste(sQuote(names(per_str)[per_str < 2L]),
+                                  collapse = ", "),
+         " contribute only one PSU; the certified design-based variance needs ",
+         ">= 2 PSUs per stratum. Collapse such strata before building the ",
+         "svydesign.", call. = FALSE)
+
+  inpop <- .resolve_subset(subset, vars)
+  # nested (repeating-across-strata) PSU ids cannot ride the engine's
+  # whole-sample path; route them through the domain path with an all-TRUE
+  # indicator -- numerically identical for the fa/pa/na/cf arms.
+  if (is.null(inpop) && anyDuplicated(psu_key$c))
+    inpop <- rep(TRUE, n_full)
+  rows  <- if (is.null(inpop)) seq_len(n_full) else which(inpop)
+
+  Yv <- if (identical(family, "gaussian"))
+          .num_outcome(vars[[outcome]], outcome, rows)
+        else .binary01(vars[[outcome]], outcome, rows)
+  Av <- .binary01(vars[[treatment]], treatment, rows)
+
+  # ---- assemble the engine frame exactly as the certified NHANES driver ----
+  obs <- vars
+  covdf <- droplevels(obs[rows, covariates, drop = FALSE])
+  if (anyNA(covdf)) {
+    bad <- names(covdf)[vapply(covdf, anyNA, logical(1))]
+    stop("covariate(s) ", paste(sQuote(bad), collapse = ", "), " have missing ",
+         "values on the analytic domain. svytmle() does not impute; impute ",
+         "first (see the NHANES vignettes for a multiple-imputation workflow).",
+         call. = FALSE)
+  }
+  mm <- model.matrix(~ ., data = covdf)[, -1, drop = FALSE]
+  if (ncol(mm) < 2)
+    stop("`covariates` encode to ", ncol(mm), " design-matrix column(s); the ",
+         "certified engine needs at least two (the paper's analyses all ",
+         "adjust for several covariates). Add covariates.", call. = FALSE)
+  stopifnot(nrow(mm) == length(rows))
+  wnames <- make.names(colnames(mm), unique = TRUE); colnames(mm) <- wnames
+  clash <- intersect(wnames, c("Y", "A", "strata", "cluster", "weight"))
+  if (length(clash))
+    stop("encoded covariate name(s) ", paste(sQuote(clash), collapse = ", "),
+         " collide with the engine's reserved columns; rename the covariate(s).",
+         call. = FALSE)
+  for (j in seq_along(wnames)) {
+    obs[[wnames[j]]] <- NA_real_
+    obs[[wnames[j]]][rows] <- mm[, j]
+  }
+  obs$Y <- Yv
+  obs$A <- Av
+  obs$strata  <- ext$strata
+  obs$cluster <- ext$cluster
+  obs$weight  <- ext$weight
+
+  list(ext = ext, inpop = inpop, rows = rows, obs = obs, wnames = wnames,
+       n_full = n_full, covariates = covariates)
+}
+
 #' Survey-weighted cross-fitted TMLE for the population ATE
 #'
 #' Estimates the population average treatment effect (risk difference) from
@@ -123,8 +231,11 @@
 #'
 #' @param design a survey design object from [survey::svydesign()] (the FULL
 #'   design -- select analytic domains with `subset`, do not pass a
-#'   `subset()`-ed design). Replicate-weight, PPS, and calibrated designs
-#'   are rejected.
+#'   `subset()`-ed design). PPS and calibrated/post-stratified designs are
+#'   rejected. A replicate-weight design ([survey::svrepdesign()]) is accepted
+#'   and forces `variance = "replicate"`; because it carries no PSU/strata, its
+#'   cross-fitting falls back to observation-level (i.i.d.) folds, and the
+#'   "certified" guarantee (which is PSU-level) does not apply.
 #' @param outcome name of the binary (0/1) outcome column in the design's
 #'   variables.
 #' @param treatment name of the binary (0/1) treatment column.
@@ -143,11 +254,31 @@
 #' @param cf_folds target number of cross-fitting folds `V` (default 5;
 #'   reduced to the minimum PSUs-per-stratum, never below 2).
 #' @param inner_cv_folds folds for the `"cv"` comparison arm's internal CV.
+#' @param family outcome family: `"binomial"` (default, the certified binary
+#'   risk-difference estimator) or `"gaussian"` for a bounded continuous
+#'   outcome (mean difference). The gaussian branch is a separate, **opt-in,
+#'   uncertified** estimator: the outcome is rescaled to `[0, 1]` for the
+#'   logistic fluctuation, the treatment model stays binomial, and the Q-side
+#'   truncation is skipped. The certified-equivalence guarantee covers only
+#'   the default `"binomial"` path.
+#' @param variance variance estimator: `"linearization"` (default, the certified
+#'   design-based Taylor SE) or `"replicate"`, which keeps the same point
+#'   estimate and per-unit influence function but takes the SE (and the
+#'   t-reference df) from a replicate-weight design. `"replicate"` supports
+#'   `arms` `"cf"` and/or `"fa"` only (the foil arms are linearization
+#'   comparisons), and unlocks designs that ship replicate weights (BRFSS,
+#'   NHIS-BRR, CCHS, ACS, DHS). The replicate point estimate is certified only
+#'   on a linearization design (PSU-level cross-fitting); see `design`.
+#' @param replicate_type replicate scheme passed to [survey::as.svrepdesign()]
+#'   when `variance = "replicate"` and `design` is a linearization design
+#'   (default `"JKn"`, the stratified delete-one-PSU jackknife). Ignored when
+#'   `design` already carries replicate weights.
 #' @param g_bound truncation bound for the propensity predictions supplied
 #'   to targeting by the `"cf"` (out-of-fold) and `"cv"` (full-sample) arms
 #'   (default 0.05, i.e. truncation to `[0.05, 0.95]`).
-#' @param level confidence level (default 0.95). Fixed at fit time (the t
-#'   reference uses the design df); `confint()` does not re-level.
+#' @param level confidence level (default 0.95) for the t reference (design
+#'   df). `confint()` can re-level a fitted object without refitting (the df
+#'   does not depend on the level).
 #'
 #' @return An object of class `svytmle`: a list whose main element
 #'   `results` is a data frame with one row per arm (`method`, the ATE `b`,
@@ -156,14 +287,18 @@
 #'   certified cross-fitted arm as the primary estimate when present
 #'   (`confint(fit, parm = "cf")` accepts the arm codes or the method
 #'   labels). Diagnostics (targeting epsilon magnitudes, propensity ranges,
-#'   effective V) are in `$diagnostics`.
+#'   effective V) are in `$diagnostics`; the per-arm targeted means and
+#'   influence functions needed for relative effects are in
+#'   `$arm_components` (see [riskratio()] / [oddsratio()]).
 #'
 #' @references Karim, M. E. (2025+). A practical guide to valid causal
 #'   inference with TMLE in complex surveys: a survey design-aware variance
 #'   estimator and application. *Submitted.*
 #'
-#' @seealso [make_population()] and [draw_sample()] for the paper's
-#'   simulation DGP; the package vignettes for the four NHANES analyses.
+#' @seealso [svytmle_mi()] for multiple-imputation (Rubin) pooling;
+#'   [svyaipw()] for the AIPW comparator; [riskratio()] / [oddsratio()] for
+#'   relative effects from a fit; [make_population()] and [draw_sample()] for
+#'   the paper's simulation DGP; the package vignettes for the NHANES analyses.
 #'
 #' @export
 #' @examples
@@ -182,27 +317,17 @@ svytmle <- function(design, outcome, treatment, covariates,
                     learners = c("SL.glm", "SL.earth", "SL.glmnet"),
                     subset = NULL,
                     arms = "cf",
+                    family = c("binomial", "gaussian"),
+                    variance = c("linearization", "replicate"),
+                    replicate_type = "JKn",
                     cf_folds = 5L,
                     inner_cv_folds = 5L,
                     g_bound = 0.05,
                     level = 0.95) {
-  .check_design(design)
-  ext  <- .design_extract(design)
-  vars <- design$variables
-  n_full <- nrow(vars)
-
-  if (inherits(covariates, "formula")) covariates <- all.vars(covariates)
-  if (!is.character(covariates) || length(covariates) < 1)
-    stop("`covariates` must be a character vector of column names or a ",
-         "one-sided formula.", call. = FALSE)
-  for (nm in c(outcome, treatment, covariates))
-    if (!nm %in% names(vars))
-      stop("column '", nm, "' not found in the design variables.", call. = FALSE)
-  if (outcome %in% covariates || treatment %in% covariates)
-    stop("`covariates` must not contain the outcome or treatment column.",
-         call. = FALSE)
-  if (identical(outcome, treatment))
-    stop("`outcome` and `treatment` must be different columns.", call. = FALSE)
+  family   <- match.arg(family)
+  variance <- match.arg(variance)
+  # a replicate-weight design can only yield a replicate variance
+  if (inherits(design, "svyrep.design")) variance <- "replicate"
   if (!is.numeric(level) || length(level) != 1 || level <= 0 || level >= 1)
     stop("`level` must be a single number in (0, 1).", call. = FALSE)
   if (!is.numeric(g_bound) || length(g_bound) != 1 || g_bound <= 0 || g_bound >= 0.5)
@@ -211,6 +336,14 @@ svytmle <- function(design, outcome, treatment, covariates,
   eng_arms <- if (identical(arms, "all")) c("fa", "pa", "na", "cv", "cf")
               else match.arg(arms, c("fa", "pa", "na", "cv", "cf"),
                              several.ok = TRUE)
+  if (variance == "replicate") {
+    bad <- setdiff(eng_arms, c("fa", "cf"))
+    if (length(bad))
+      stop("variance = \"replicate\" supports arms \"cf\" and \"fa\" only (the ",
+           "foil arms ", paste(sQuote(bad), collapse = ", "), " are ",
+           "linearization-variance comparisons). Use arms = \"cf\" and/or \"fa\".",
+           call. = FALSE)
+  }
   if ("cv" %in% eng_arms && length(learners) < 2) {
     if (all(eng_arms == "cv"))
       stop("arms = \"cv\" needs a multi-learner library (the engine skips the ",
@@ -220,82 +353,34 @@ svytmle <- function(design, outcome, treatment, covariates,
             "it will be skipped (as in the reference engine).", call. = FALSE)
   }
   .check_learners(learners)
-  if (anyDuplicated(covariates))
-    stop("`covariates` contains duplicated name(s): ",
-         paste(sQuote(unique(covariates[duplicated(covariates)])), collapse = ", "),
-         call. = FALSE)
 
-  # every stratum must contribute >= 2 first-stage PSUs (the design df and the
-  # linearization variance need them; survey would otherwise error only after
-  # the expensive nuisance fits, or silently under options(survey.lonely.psu=))
-  psu_key <- unique(data.frame(s = ext$strata, c = ext$cluster,
-                               stringsAsFactors = FALSE))
-  per_str <- table(psu_key$s)
-  if (any(per_str < 2L))
-    stop("stratum/strata ", paste(sQuote(names(per_str)[per_str < 2L]),
-                                  collapse = ", "),
-         " contribute only one PSU; the certified design-based variance needs ",
-         ">= 2 PSUs per stratum. Collapse such strata before building the ",
-         "svydesign.", call. = FALSE)
-
-  inpop <- .resolve_subset(subset, vars)
-  # nested (repeating-across-strata) PSU ids cannot ride the engine's
-  # whole-sample path (it builds its variance design without nest); route them
-  # through the domain path with an all-TRUE indicator -- numerically identical
-  # for the fa/pa/na/cf arms (verified in tests), and the cv comparison arm
-  # then uses its real-data (unweighted-nuisance) convention.
-  if (is.null(inpop) && anyDuplicated(psu_key$c))
-    inpop <- rep(TRUE, n_full)
-  rows  <- if (is.null(inpop)) seq_len(n_full) else which(inpop)
-
-  Yv <- .binary01(vars[[outcome]],   outcome,   rows)
-  Av <- .binary01(vars[[treatment]], treatment, rows)
-
-  # ---- assemble the engine frame exactly as the certified NHANES driver ----
-  # (survey-tmle2/Nhanes/R/03_run_estimators.R: droplevels on the domain rows,
-  #  model.matrix one-hot encoding, make.names, NA-padded full-length columns)
-  obs <- vars
-  covdf <- droplevels(obs[rows, covariates, drop = FALSE])
-  if (anyNA(covdf)) {
-    bad <- names(covdf)[vapply(covdf, anyNA, logical(1))]
-    stop("covariate(s) ", paste(sQuote(bad), collapse = ", "), " have missing ",
-         "values on the analytic domain. svytmle() does not impute; impute ",
-         "first (see the NHANES vignettes for a multiple-imputation workflow).",
-         call. = FALSE)
-  }
-  mm <- model.matrix(~ ., data = covdf)[, -1, drop = FALSE]
-  if (ncol(mm) < 2)
-    stop("`covariates` encode to ", ncol(mm), " design-matrix column(s); the ",
-         "certified engine needs at least two (the paper's analyses all ",
-         "adjust for several covariates). Add covariates.", call. = FALSE)
-  stopifnot(nrow(mm) == length(rows))
-  wnames <- make.names(colnames(mm), unique = TRUE); colnames(mm) <- wnames
-  clash <- intersect(wnames, c("Y", "A", "strata", "cluster", "weight"))
-  if (length(clash))
-    stop("encoded covariate name(s) ", paste(sQuote(clash), collapse = ", "),
-         " collide with the engine's reserved columns; rename the covariate(s).",
-         call. = FALSE)
-  for (j in seq_along(wnames)) {
-    obs[[wnames[j]]] <- NA_real_
-    obs[[wnames[j]]][rows] <- mm[, j]
-  }
-  obs$Y <- Yv
-  obs$A <- Av
-  obs$strata  <- ext$strata
-  obs$cluster <- ext$cluster
-  obs$weight  <- ext$weight
+  prep <- .prepare_engine_input(design, outcome, treatment, covariates,
+                                subset = subset, family = family,
+                                allow_replicate = (variance == "replicate"))
+  ext <- prep$ext; inpop <- prep$inpop; rows <- prep$rows; wnames <- prep$wnames
 
   # ---- the certified engine (no RNG consumed before this call) ----
-  r <- run_estimators(obs, learners = learners, V_cf = cf_folds,
+  r <- run_estimators(prep$obs, learners = learners, V_cf = cf_folds,
                       inner_cv_folds = inner_cv_folds, g_oof_bound = g_bound,
                       W_cols = wnames, nest = TRUE, inpop = inpop,
-                      arms = eng_arms)
+                      family = family, arms = eng_arms)
   if (is.null(r$results))
     stop("no estimator arm was run (requested: ",
          paste(eng_arms, collapse = ", "), ").", call. = FALSE)
 
   rr <- r$results
-  crit <- qt(1 - (1 - level) / 2, pmax(1, rr$df))   # t reference, design df
+  if (variance == "replicate") {
+    # swap the linearization SE for the replicate-weight SE of each arm's EIF
+    # (the point estimate is unchanged); df becomes the replicate degrees of freedom.
+    rep_des <- if (inherits(design, "svyrep.design")) design
+               else as.svrepdesign(design, type = replicate_type)
+    for (k in seq_len(nrow(rr))) {
+      comp <- r$diagnostics$arms[[rr$method[k]]]
+      sr   <- .se_replicate(comp$eif1 - comp$eif0, rep_des, inpop)
+      rr$se[k] <- sr$se; rr$df[k] <- sr$df
+    }
+  }
+  crit <- qt(1 - (1 - level) / 2, pmax(1, rr$df))   # t reference
   rr$lcl <- rr$b - crit * rr$se
   rr$ucl <- rr$b + crit * rr$se
   rownames(rr) <- NULL
@@ -305,17 +390,30 @@ svytmle <- function(design, outcome, treatment, covariates,
     diagnostics = r$diagnostics$drow,
     g_fa        = r$diagnostics$g_fa,
     g_cf        = r$diagnostics$g_cf,
+    # per-arm targeted means + influence functions for riskratio()/oddsratio()
+    # (engine stores Fully-Aware and Fully-Aware-CF when those arms run), with
+    # the full-length design columns + domain selector delta_rr_or() needs.
+    arm_components = r$diagnostics$arms,
+    design_cols = list(strata = ext$strata, cluster = ext$cluster, weight = ext$weight),
+    inpop       = inpop,
+    nest        = TRUE,
+    family      = family,
+    estimator   = "tmle",
+    variance    = variance,
+    replicate_type = if (variance != "replicate") NA_character_
+                     else if (inherits(design, "svyrep.design")) "design"
+                     else replicate_type,
     call        = match.call(),
     outcome     = outcome,
     treatment   = treatment,
-    covariates  = covariates,
+    covariates  = prep$covariates,
     covariate_columns = wnames,
     learners    = learners,
     arms        = eng_arms,
     level       = level,
     g_bound     = g_bound,
     cf_folds    = cf_folds,
-    n           = n_full,
+    n           = prep$n_full,
     n_domain    = length(rows),
     n_psu       = length(unique(paste(ext$strata[rows], ext$cluster[rows]))),
     n_strata    = length(unique(ext$strata[rows])),

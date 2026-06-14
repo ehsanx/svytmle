@@ -19,10 +19,14 @@
 # =====================================================================
 
 # is `design` a plain (linearization) svydesign of the certified class?
-.check_design <- function(design) {
-  if (inherits(design, "svyrep.design"))
+# allow_replicate = TRUE permits a svyrep.design (used by variance = "replicate").
+.check_design <- function(design, allow_replicate = FALSE) {
+  if (inherits(design, "svyrep.design")) {
+    if (allow_replicate) return(invisible(TRUE))
     stop("svytmle() needs a linearization design built with survey::svydesign(); ",
-         "replicate-weight designs (svrepdesign) are not supported.", call. = FALSE)
+         "replicate-weight designs (svrepdesign) need variance = \"replicate\".",
+         call. = FALSE)
+  }
   if (!inherits(design, "survey.design"))
     stop("`design` must be a survey design object built with survey::svydesign().",
          call. = FALSE)
@@ -124,6 +128,31 @@
   out
 }
 
+# replicate-weight SE of psi: the replicate variance of the weighted (Hajek) mean
+# of the per-unit influence function. Mirrors .se_des()/. aipw_jkn(): the design
+# SE of psi IS the SE of the weighted mean of its EIF, so the replicate analogue
+# is withReplicates() of that Hajek mean (shift-invariant, so the centered EIF and
+# eif + psi give the same SE). Domain path subsets the replicate design.
+.se_replicate <- function(eif, rep_des, inpop = NULL) {
+  if (is.null(inpop)) {
+    rep_des$variables$.eif <- eif
+    est <- withReplicates(rep_des, function(wts, dat) sum(wts * dat$.eif) / sum(wts))
+    return(list(se = as.numeric(SE(est)), df = survey::degf(rep_des)))
+  }
+  eif_full <- numeric(length(inpop)); eif_full[inpop] <- eif
+  rep_des$variables$.eif   <- eif_full
+  rep_des$variables$.inpop <- inpop
+  df_dom <- survey::degf(subset(rep_des, .inpop))
+  est <- tryCatch(
+    withReplicates(subset(rep_des, .inpop),
+                   function(wts, dat) sum(wts * dat$.eif) / sum(wts)),
+    error = function(e) NULL)
+  if (is.null(est))
+    est <- withReplicates(rep_des, function(wts, dat)
+      sum(wts * dat$.eif * dat$.inpop) / sum(wts * dat$.inpop))
+  list(se = as.numeric(SE(est)), df = df_dom)
+}
+
 # resolve a subset specification to a full-length logical (or NULL)
 .resolve_subset <- function(subset, vars) {
   if (is.null(subset)) return(NULL)
@@ -170,5 +199,19 @@
   if (!all(x[rows] %in% c(0, 1)))
     stop("`", what, "` must be coded 0/1 on the analytic domain (binary ",
          "outcomes/treatments only in this version).", call. = FALSE)
+  x
+}
+
+# validate a continuous (family = "gaussian") outcome: numeric, complete on the
+# domain. NOT certified -- the gaussian branch is a separate, opt-in estimator
+# (the engine rescales Y to [0,1] for the logistic fluctuation; see engine.R).
+.num_outcome <- function(x, what, rows) {
+  if (is.logical(x)) x <- as.numeric(x)
+  if (!is.numeric(x))
+    stop("`", what, "` must be numeric for family = \"gaussian\".", call. = FALSE)
+  if (anyNA(x[rows]))
+    stop("`", what, "` is missing for ", sum(is.na(x[rows])), " rows of the ",
+         "analytic domain; svytmle() does not impute (see the package ",
+         "vignettes for a multiple-imputation workflow).", call. = FALSE)
   x
 }

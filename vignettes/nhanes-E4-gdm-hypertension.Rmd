@@ -55,33 +55,32 @@ knitr::kable(prev[prev$example == "E4", -(1:2)], row.names = FALSE,
              caption = "E4, five arms (single-imputation preview).")
 ```
 
-Under the seed above the package reproduces every row of this table
-exactly except Fully-Aware-CV, which the as-run preview computed with a
-since-refined recipe (CV nuisances are now fit unweighted on real-data
-domains); re-running moves that comparison row by a few thousandths
-(0.007 → 0.004 — E4 stays null in every arm).
+Under the seed above the package reproduces the certified Fully-Aware-CF
+row (and the FA/PA/NA single-fit rows) of this table exactly; the
+Fully-Aware-CV row uses the unweighted-nuisance real-data recipe (CV
+nuisances are fit unweighted on real-data domains, like the certified
+arm). E4 stays null in every arm.
 
 **Reading it:** null in every arm — the hardened adjustment set does not
 support an association in these data. The cross-fitted and
-internal-CV arms give smaller point estimates (0.006, 0.007) than the
-single-fit arms (0.020–0.025), a pattern consistent with single-fit
-flexible learners absorbing a little of the rare-exposure noise. The
-certified 0.05 lower truncation bound binds here as it does in E2 and
-E3 — but E4 is where the floor matters most: the rare exposure drives
-the *single-fit* propensity minimum to 0.001, and the truncated
-out-of-fold range (visible in `summary(fit)`) is the honest summary of
-how much the reported estimate leans on the truncation choice — exactly
-the situation where the paper recommends reporting the propensity range
-alongside the estimate.
+internal-CV arms give smaller point estimates (about 0.014 and 0.016)
+than the single-fit arms (about 0.027–0.030), a pattern consistent with
+single-fit flexible learners absorbing a little of the rare-exposure
+noise. The certified 0.05 lower truncation bound binds here as it does
+in E2 and E3 — but E4 is where the floor matters most: the rare exposure
+drives the *single-fit* propensity minimum to about 0.003, and the
+truncated out-of-fold range (visible in `summary(fit)`) is the honest
+summary of how much the reported estimate leans on the truncation choice
+— exactly the situation where the paper recommends reporting the
+propensity range alongside the estimate.
 
 ## Caveats
 
 * Single-imputation preview; the paper's MI (m = 40) Table 2 agrees
-  (certified cross-fitted estimate 0.002, null). E4 has the highest
+  (certified cross-fitted estimate about 0.013, null). E4 has the highest
   covariate missingness (~29% incomplete), which drove the paper's
   m = 40 choice.
 * BMI here is *measured at interview*, a proxy for pre-pregnancy
-  adiposity that may be partly a mediator; omitting it moves the
-  certified estimate from 0.006 to 0.031 — still null (paper, Web
-  Appendix F sensitivity).
+  adiposity that may be partly a mediator; the paper's Web Appendix F
+  reports the omit-BMI sensitivity (the certified estimate stays null).
 * Illustration of the estimator, not a substantive epidemiologic claim.

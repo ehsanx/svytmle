@@ -89,3 +89,89 @@ delta_rr_or <- function(psi1, psi0, eif1, eif0, strata, cluster, weight,
     mk("RR", log(psi1) - log(psi0), c(1 / psi1, -1 / psi0))
   }
 }
+
+# ---------------------------------------------------------------------------
+# Relative effects FROM A FIT: riskratio() / oddsratio() convenience generics.
+# Post-process the per-arm components a svytmle fit stores in $arm_components
+# (engine's diagnostics$arms) through delta_rr_or(), reconstructing the exact
+# variance path (simulation vs domain) the engine used.
+# ---------------------------------------------------------------------------
+.ratio_estimand <- function(object, arm, level, which) {
+  if (is.null(object$arm_components))
+    stop("this fit has no stored per-arm components; refit with svytmle() ",
+         "(the components are stored automatically for the fa/cf arms).",
+         call. = FALSE)
+  arm   <- match.arg(arm, c("cf", "fa"))
+  label <- c(cf = "Fully-Aware-CF", fa = "Fully-Aware")[[arm]]
+  comp  <- object$arm_components[[label]]
+  if (is.null(comp))
+    stop("the '", arm, "' arm's per-arm components are not in this fit; refit ",
+         "including that arm (arms = \"", arm, "\" or arms = \"all\").",
+         call. = FALSE)
+  if (is.null(level)) level <- object$level
+  dc     <- object$design_cols
+  binary <- !identical(object$family, "gaussian")
+  res <- delta_rr_or(comp$psi1, comp$psi0, comp$eif1, comp$eif0,
+                     strata = dc$strata, cluster = dc$cluster, weight = dc$weight,
+                     clustered = TRUE, level = level, binary = binary,
+                     nest = isTRUE(object$nest), inpop = object$inpop)
+  out <- res[res$estimand == which, , drop = FALSE]
+  if (!nrow(out))
+    stop(which, " is not available for outcome family '", object$family, "'.",
+         call. = FALSE)
+  rownames(out) <- NULL
+  attr(out, "arm") <- label
+  out
+}
+
+#' Risk ratio / odds ratio from a fitted survey-TMLE
+#'
+#' Compute the population risk ratio (`riskratio()`) or odds ratio
+#' (`oddsratio()`) and its design-based delta-method confidence interval from a
+#' fitted [svytmle()] object, using the per-arm targeted means and influence
+#' functions the fit stores. For a continuous outcome (`family = "gaussian"`)
+#' `riskratio()` returns the ratio of means; `oddsratio()` is binary-only.
+#'
+#' @param object a fitted [svytmle()] object.
+#' @param arm which arm's per-arm components to use: `"cf"` (default, the
+#'   certified cross-fitted arm) or `"fa"` (single-fit). The requested arm must
+#'   have been run (it is for `arms = "cf"`, `"fa"`, or `"all"`).
+#' @param level confidence level; defaults to the fit's level. Re-leveling needs
+#'   no refit (the design df is fixed).
+#' @param ... unused.
+#' @return A one-row data frame with the estimand, point estimate (`est`), the
+#'   log-scale SE (`se_log`), the t-df Wald interval (`lo`, `hi`), the design df,
+#'   and the per-arm means; the source arm is in `attr(., "arm")`.
+#' @seealso [svytmle()], [delta_rr_or()].
+#' @examples
+#' \donttest{
+#' pop <- make_population("standard", "simple", truth_M = 1e4L)
+#' des <- survey::svydesign(ids = ~cluster, strata = ~strata, weights = ~weight,
+#'                          data = draw_sample(pop, sample_seed = 7L))
+#' set.seed(1)
+#' fit <- svytmle(des, "Y", "A", c("L1", "L2", "L3", "L4"), learners = "SL.glm")
+#' riskratio(fit)
+#' oddsratio(fit)
+#' }
+#' @export
+riskratio <- function(object, ...) UseMethod("riskratio")
+
+#' @rdname riskratio
+#' @export
+oddsratio <- function(object, ...) UseMethod("oddsratio")
+
+#' @rdname riskratio
+#' @export
+riskratio.svytmle <- function(object, arm = c("cf", "fa"), level = NULL, ...) {
+  .ratio_estimand(object, arm, level, which = "RR")
+}
+
+#' @rdname riskratio
+#' @export
+oddsratio.svytmle <- function(object, arm = c("cf", "fa"), level = NULL, ...) {
+  if (identical(object$family, "gaussian"))
+    stop("oddsratio() is defined for a binary outcome (family = \"binomial\"); ",
+         "for a continuous outcome use riskratio() (ratio of means).",
+         call. = FALSE)
+  .ratio_estimand(object, arm, level, which = "OR")
+}

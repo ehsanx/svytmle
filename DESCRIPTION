@@ -24,7 +24,8 @@ Description: Estimates the population average treatment effect (ATE) from
     design variance, an unweighted TMLE, and an internal-cross-validation
     arm) reproduce the paper's five-arm benchmark.
 License: GPL (>= 3)
-URL: https://github.com/ehsanx/Survey-TMLE-codes
+URL: https://github.com/ehsanx/svytmle, https://ehsanx.github.io/svytmle/
+BugReports: https://github.com/ehsanx/svytmle/issues
 Encoding: UTF-8
 Depends:
     R (>= 4.1),
@@ -33,6 +34,7 @@ Imports:
     survey,
     surveyCV,
     tmle,
+    generics,
     stats,
     utils
 Suggests:

@@ -20,7 +20,9 @@ the targeting step).
 \seealso{
 Useful links:
 \itemize{
-  \item \url{https://github.com/ehsanx/Survey-TMLE-codes}
+  \item \url{https://github.com/ehsanx/svytmle}
+  \item \url{https://ehsanx.github.io/svytmle/}
+  \item Report bugs at \url{https://github.com/ehsanx/svytmle/issues}
 }
 
 }

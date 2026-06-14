@@ -7,10 +7,12 @@ test_that("design-class and scope checks reject out-of-scope designs", {
   expect_error(svytmle(subset(des, x1 > 0), "Y", "A", c("x1", "x2"),
                        learners = "SL.glm"),
                "FULL design")
-  # replicate-weight design rejected
+  # replicate-weight design: rejected by the default linearization path
+  # (the internal guard), but ACCEPTED by svytmle() (it forces variance =
+  # "replicate"); see test-extensions.R for the accepted path.
   rep_des <- survey::as.svrepdesign(des, type = "JKn")
-  expect_error(svytmle(rep_des, "Y", "A", c("x1", "x2"), learners = "SL.glm"),
-               "replicate")
+  expect_error(svytmle:::.check_design(rep_des), "replicate")
+  expect_silent(svytmle:::.check_design(rep_des, allow_replicate = TRUE))
   # non-design object rejected
   expect_error(svytmle(dat, "Y", "A", c("x1", "x2"), learners = "SL.glm"),
                "survey design")

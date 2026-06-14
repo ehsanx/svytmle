@@ -1,3 +1,48 @@
+# svytmle 0.1.0.9000 (development)
+
+Applied-coverage additions (target B + user-facing C-subset; the certified
+`arms = "cf"` path stays bit-for-bit identical — verified by the equivalence
+tests at tolerance 1e-12). See `packaging/svyplan.md` in the analysis repo.
+
+* **`svytmle_mi()`** — multiple-imputation pooling of the certified estimator by
+  Rubin's rules with the **Barnard-Rubin (1999) small-sample df** anchored on the
+  survey design df (not `n - 1`). Takes a *list* of completed-data survey designs;
+  reproduces the headline NHANES Table-2 path and matches `mice::pool()`.
+* **`svyaipw()`** — a first-class survey-weighted AIPW *comparator* (single-fit +
+  cross-fit), with the Equation-8 design SE (CI basis) and a survey JKn replicate
+  SE (`se_jkn`). Byte-faithful port of the paper's AIPW benchmark. Not certified;
+  the "certified" claim stays scoped to `svytmle(arms = "cf")`.
+* **`riskratio()` / `oddsratio()`** — relative effects directly from a fit (wire
+  `delta_rr_or()` over the stored per-arm components); `riskratio()` returns the
+  ratio of means for a continuous outcome.
+* **`family = "gaussian"`** is now reachable from `svytmle()` (and `svytmle_mi()`)
+  for a bounded continuous outcome (mean difference) — an opt-in, **uncertified**
+  branch separate from the binary-RD certified path.
+* **Replicate-weight variance** via `variance = "replicate"`: keeps the certified
+  point estimate and per-unit influence function but takes the SE and t-df from a
+  replicate-weight design (`as.svrepdesign(..., type = replicate_type)`, default
+  JKn). A `survey::svrepdesign` is now accepted directly (forcing replicate
+  variance with observation-level cross-fitting), unlocking BRFSS / NHIS-BRR /
+  CCHS / ACS / DHS. Supports `arms` `"cf"`/`"fa"`; certified only on a
+  linearization design.
+* **Rubin-pooled relative effects under MI**: `riskratio()` / `oddsratio()` now
+  have `svytmle_mi` methods that pool the per-imputation log-RR / log-OR (or
+  log-ratio-of-means) across imputations on the log scale and exponentiate.
+* **`tidy()` / `glance()`** (broom, via `generics`) and **`deff()`** (the
+  clustering design effect + ICC of a fitted arm's influence function).
+* **pkgdown site** (`_pkgdown.yml`, grouped reference) for GitHub Pages
+  (`https://ehsanx.github.io/svytmle/`).
+* **E4 example refreshed for the `RHD180` sentinel-recode fix** (the analysis
+  repo's N1 fix, `777/999` not `7777/9999`): the shipped E4 preview row, the
+  equivalence fixture, and the E4 vignette now carry the corrected numbers
+  (certified CF 0.0057 -> 0.0141; MI CF -> 0.013). E1-E3 unchanged.
+* **`confint(level = )`** now re-levels a fit without refitting (the design df is
+  fixed); added **`as.data.frame()`** (named CI columns) and **`overlap()`**
+  (propensity positivity / mass-at-floor diagnostic).
+* `man/` regenerated (incl. `delta_rr_or.Rd`); `DESCRIPTION` `URL`/`BugReports`
+  point at the package repo; `generics` added to Imports. `R CMD check` 0/0/0.
+  _Remaining for CRAN: a real maintainer email._
+
 # svytmle 0.1.0
 
 * Initial package build around the certified five-arm survey-TMLE engine of

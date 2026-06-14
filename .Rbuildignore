@@ -9,3 +9,7 @@
 ^equivalence_.*\.csv$
 ^equivalence_.*\.rds$
 ^tools$
+^_pkgdown\.yml$
+^docs$
+^pkgdown$
+^packaging$

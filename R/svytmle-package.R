@@ -13,9 +13,9 @@
 #'
 #' @keywords internal
 #' @import SuperLearner
-#' @importFrom survey svydesign svymean SE degf
+#' @importFrom survey svydesign svymean SE degf as.svrepdesign withReplicates
 #' @importFrom tmle tmle
-#' @importFrom stats ave binomial model.matrix plogis predict qt rbinom
+#' @importFrom stats ave binomial gaussian model.matrix plogis predict qt rbinom
 #'   rnorm sd uniroot var weighted.mean weights
 #' @importFrom utils globalVariables
 "_PACKAGE"
