@@ -1,0 +1,16 @@
+^LICENSE\.md$
+^SESSIONINFO\.md$
+^cran-comments\.md$
+^\.git$
+^\.gitignore$
+^.*\.Rproj$
+^\.Rproj\.user$
+^equivalence_report.*\.md$
+^equivalence_.*\.csv$
+^equivalence_.*\.rds$
+^tools$
+^_pkgdown\.yml$
+^docs$
+^pkgdown$
+^packaging$
+^dev$

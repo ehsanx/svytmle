@@ -1,0 +1,43 @@
+url: https://ehsanx.github.io/svytmle/
+
+template:
+  bootstrap: 5
+
+navbar:
+  structure:
+    left:  [intro, reference, articles, news]
+    right: [search, github]
+
+reference:
+  - title: "Estimators"
+    desc: >
+      Survey-weighted cross-fitted causal estimators with design-based variance.
+    contents:
+      - svytmle
+      - svytmle_mi
+      - svyaipw
+  - title: "Relative effects"
+    desc: "Risk ratio, odds ratio, and the delta-method engine."
+    contents:
+      - riskratio
+      - riskratio.svytmle_mi
+      - delta_rr_or
+  - title: "Benchmarks"
+    desc: "Variance-method and compute benchmarks (Web Tables S35-S36)."
+    contents:
+      - variance_methods
+      - benchmark_compute
+  - title: "Diagnostics and tidy output"
+    desc: "Overlap/positivity, clustering design effect, and broom methods."
+    contents:
+      - overlap
+      - deff
+      - svytmle_broom
+  - title: "Simulation data-generating process"
+    desc: "The paper's stratified two-stage DGP with known truth."
+    contents:
+      - make_population
+      - draw_sample
+  - title: "Package"
+    contents:
+      - svytmle-package

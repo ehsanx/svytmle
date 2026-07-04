@@ -1,0 +1,16 @@
+citHeader("To cite svytmle in publications, please cite the accompanying paper:")
+
+bibentry(
+  bibtype = "Unpublished",
+  title   = "Cross-Fitted Survey-Weighted {TMLE} with Design-Based Variance for Causal Machine Learning",
+  author  = person(c("M.", "Ehsan"), "Karim"),
+  year    = "2026",
+  note    = "Manuscript submitted for publication",
+  url     = "https://github.com/ehsanx/Survey-TMLE-codes",
+  textVersion = paste(
+    "Karim, M. E. (2026).",
+    "Cross-Fitted Survey-Weighted TMLE with Design-Based Variance for Causal Machine Learning.",
+    "Manuscript submitted for publication.",
+    "Code: https://github.com/ehsanx/Survey-TMLE-codes"
+  )
+)
