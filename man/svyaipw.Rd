@@ -15,7 +15,8 @@ svyaipw(
   family = "binomial",
   cf_folds = 5L,
   g_bound = 0.05,
-  level = 0.95
+  level = 0.95,
+  nuisance_weights = c("unweighted", "survey")
 )
 }
 \arguments{
@@ -60,6 +61,10 @@ to targeting by the \code{"cf"} (out-of-fold) and \code{"cv"} (full-sample) arms
 \item{level}{confidence level (default 0.95) for the t reference (design
 df). \code{confint()} can re-level a fitted object without refitting (the df
 does not depend on the level).}
+
+\item{nuisance_weights}{\code{"unweighted"} (default) or \code{"survey"} for the AIPW-CF
+out-of-fold nuisance fits; see \code{\link[=svytmle]{svytmle()}}. The AIPW-SF single fit is always
+weighted (weights normalised to mean 1), as before.}
 }
 \value{
 An object of class \code{c("svyaipw", "svytmle")}: \code{results} has one row

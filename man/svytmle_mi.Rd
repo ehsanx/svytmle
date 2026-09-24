@@ -17,14 +17,15 @@ svytmle_mi(
   inner_cv_folds = 5L,
   g_bound = 0.05,
   level = 0.95,
-  seed = NULL
+  seed = NULL,
+  nuisance_weights = c("unweighted", "survey")
 )
 }
 \arguments{
 \item{designs}{a \emph{list} of \code{\link[survey:svydesign]{survey::svydesign()}} objects, one per imputation
 (length \code{M >= 2}), each built from a completed data set with the same design.}
 
-\item{outcome, treatment, covariates, learners, subset, arms, family, cf_folds, inner_cv_folds, g_bound, level}{passed through to \code{\link[=svytmle]{svytmle()}} for each imputation (see \code{\link[=svytmle]{svytmle()}}).}
+\item{outcome, treatment, covariates, learners, subset, arms, family, cf_folds, inner_cv_folds, g_bound, level, nuisance_weights}{passed through to \code{\link[=svytmle]{svytmle()}} for each imputation (see \code{\link[=svytmle]{svytmle()}}).}
 
 \item{seed}{optional integer base seed. When supplied, imputation \code{k} is run
 under \code{set.seed(seed + 1000 * k)} so the cross-fit/SuperLearner splits are

@@ -1,3 +1,46 @@
+# svytmle 0.1.2
+
+* **New opt-in `nuisance_weights = c("unweighted", "survey")`** for `svytmle()`,
+  `svyaipw()` and `svytmle_mi()`.
+  * **Default `"unweighted"` is unchanged.** It reproduces the previous release
+    bit-for-bit, RNG stream included, on the nine fixture cases listed below,
+    checked by `tests/testthat/test-nuisance-weights.R`.
+  * **What `"survey"` does.** The cross-fitted arm's out-of-fold outcome and
+    propensity fits (and the CV arm's full-sample fits) use the survey weights.
+    Within each training fold they are rescaled by `m_h / m_train,h`, the
+    stratum's PSU count over its PSUs in that fold, and normalised to mean 1.
+    Use it when sampling may be informative given the covariates.
+  * **What is unchanged.** Targeting, the influence-function reconstruction and
+    the design variance are the same in both modes.
+  * **Where the mode is recorded.** In the fitted object (`$nuisance_weights`),
+    and in the printed header when `"survey"`.
+* **Learners must honour the weights in survey mode.** SuperLearner passes
+  weights to a learner only through `obsWeights`, and several stock wrappers
+  ignore them, notably `SL.earth` from the default library. So
+  `nuisance_weights = "survey"` now stops for known weight-ignoring wrappers,
+  and warns for wrappers it cannot confirm.
+  * **New exported `SL.earth.w`:** a weight-honouring drop-in for `SL.earth`.
+    With equal weights it fits the same model.
+  * **Default mode is untouched by this check.**
+* **`variance_methods()` full-refit bootstrap** now refits in the fitted object's
+  nuisance mode. Objects from before 0.1.2 refit as `"unweighted"`, as before.
+* **Survey mode warns** when a domain leaves a stratum with no PSU in a
+  cross-fit training fold.
+* **The backward-compatibility fixture** (`ref_legacy_nuisance.rds`) was
+  generated from a checkout of commit a1a4a30. It records results,
+  diagnostics and the RNG state for nine cases:
+  * all arms, the CV arm and the domain path;
+  * both AIPW protocols;
+  * `family = "gaussian"` and `variance = "replicate"`;
+  * two sequential fits;
+  * `svytmle_mi`.
+* The pkgdown site under `docs/` has not been rebuilt for 0.1.2.
+* **Known environment note.** In the development environment on 2026-09-24,
+  `test-equivalence.R` ("SL.glm, all arms") no longer matches its 2026-06-11
+  fixture, on the unmodified 0.1.1 source as well as the installed 0.1.1 build.
+  tmle, SuperLearner, survey and R are at the recorded versions. The drift
+  predates this release and is not caused by it.
+
 # svytmle 0.1.1
 
 * **Correctness fix — single-fit arms.** The Fully-Aware and Non-Aware single-fit

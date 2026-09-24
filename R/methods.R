@@ -28,7 +28,11 @@ print.svytmle <- function(x, digits = 4, ...) {
   cat(sprintf(
     "svytmle: %s of the population ATE (%s)\n  outcome '%s' ~ treatment '%s' | %d covariate column(s)\n  n = %d%s; %s; %s\n  learners: %s\n\n",
     est, fam, x$outcome, x$treatment, length(x$covariate_columns),
-    x$n, dom, struct, vlab, paste(x$learners, collapse = " + ")))
+    x$n, dom, struct, vlab,
+    paste0(paste(x$learners, collapse = " + "),
+           if (identical(x$nuisance_weights, "survey") &&
+               any(rr$method %in% c("Fully-Aware-CF", "Fully-Aware-CV", "AIPW-CF")))
+             " (CF/CV nuisances survey-weighted)" else "")))
   out <- rr[, intersect(c("method", "b", "se", "se_jkn", "df", "lcl", "ucl"),
                         names(rr)), drop = FALSE]
   num <- vapply(out, is.numeric, logical(1))

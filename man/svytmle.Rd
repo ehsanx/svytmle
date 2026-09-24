@@ -18,7 +18,8 @@ svytmle(
   cf_folds = 5L,
   inner_cv_folds = 5L,
   g_bound = 0.05,
-  level = 0.95
+  level = 0.95,
+  nuisance_weights = c("unweighted", "survey")
 )
 }
 \arguments{
@@ -85,6 +86,18 @@ to targeting by the \code{"cf"} (out-of-fold) and \code{"cv"} (full-sample) arms
 \item{level}{confidence level (default 0.95) for the t reference (design
 df). \code{confint()} can re-level a fitted object without refitting (the df
 does not depend on the level).}
+
+\item{nuisance_weights}{\code{"unweighted"} (default; the published estimator,
+valid under sampling ignorability given \code{covariates}) or \code{"survey"}
+(opt-in): the cross-fitted arm's out-of-fold nuisance fits, and the \code{"cv"}
+arm's full-sample fits, use normalised survey weights, with the
+training-fold PSU-selection correction for the cross-fitted arm. Every
+learner must honour SuperLearner's \code{obsWeights}: survey mode stops for
+wrappers known to ignore them (\code{SL.earth} among them; use
+\code{"SL.earth.w"}) and warns for wrappers it cannot confirm. The single-fit
+\code{"fa"}/\code{"pa"} arms pass the survey weights to SuperLearner in both modes
+(a learner that ignores \code{obsWeights} stays unweighted there too), and the
+\code{"na"} foil stays unweighted. The mode is recorded in the fitted object.}
 }
 \value{
 An object of class \code{svytmle}: a list whose main element
@@ -119,20 +132,32 @@ PSUs in random order (a stratum with 3 PSUs and \code{V = 2} splits 2--1;
 which PSU lands in which fold is randomized; the total size imbalance is
 bounded, \code{D = o(sqrt(m))}). \code{V} is reduced to the minimum number of PSUs
 per stratum so every training fold spans every stratum (every stratum
-must contribute at least 2 PSUs -- enforced); with 2 PSUs per stratum
-this is leave-one-PSU-per-stratum-out.
-\item \strong{Unweighted out-of-fold nuisances.} The outcome regression and the
-propensity score are fit on training folds WITHOUT survey weights
+must contribute at least 2 PSUs -- enforced on the full design; in a
+domain analysis a stratum with a single domain PSU is absent from one
+training fold, which \code{nuisance_weights = "survey"} warns about); with 2
+PSUs per stratum this is leave-one-PSU-per-stratum-out.
+\item \strong{Unweighted out-of-fold nuisances (default).} The outcome regression and
+the propensity score are fit on training folds WITHOUT survey weights
 (consistent under sampling ignorability, S independent of (A, Y) given
 the covariates; this also avoids weighted-fit separation), and predicted
-on the held-out fold.
+on the held-out fold. When sampling may be informative given the
+covariates (for example stage-2 selection probabilities that depend on
+facility caseload), set \code{nuisance_weights = "survey"}: the fold-specific
+fits then use the survey weights, rescaled within each training fold by
+\verb{m_h / m_train,h} (the stratum's PSU count over its PSUs in the training
+fold) and normalised to mean 1, so each training fold represents the
+population (provided every stratum has at least 2 analysed PSUs). Every
+learner must use SuperLearner's \code{obsWeights}: survey mode refuses
+wrappers that ignore them (e.g. \code{SL.earth}; use \link{SL.earth.w}). Targeting, the influence function and the design variance
+are unchanged. The default reproduces the published analysis
+bit-for-bit.
 \item \strong{Propensity truncation.} Out-of-fold propensity predictions are
 truncated to \verb{[g_bound, 1 - g_bound]} (default \verb{[0.05, 0.95]}). (The
 \code{"cv"} comparison arm's full-sample propensity predictions receive the
 same truncation; the single-fit arms use the \code{tmle} engine's internal
 bounds.)
-\item \strong{Weighted targeting.} Survey weights enter ONLY at the targeting and
-variance steps. Targeting uses the \code{tmle} engine's arm-specific
+\item \strong{Weighted targeting.} In the default mode, survey weights enter ONLY at
+the targeting and variance steps. Targeting uses the \code{tmle} engine's arm-specific
 two-parameter logistic fluctuation (epsilon0, epsilon1) on the clever
 covariates (H0W, H1W), with the survey weights as observation weights.
 \item \strong{Design-based variance.} The per-unit efficient influence function is
@@ -155,7 +180,8 @@ estimate, weighted SE ignoring clustering), \emph{Non-Aware} (\code{"na"};
 unweighted TMLE, iid SE), and \emph{Fully-Aware-CV} (\code{"cv"}; internal
 cross-validation instead of cross-fitting; needs at least two learners).
 On domain analyses the CV arm fits its nuisances unweighted, like the
-primary arm -- but on a whole-sample analysis of a design with
+primary arm (in the default mode; with \code{nuisance_weights = "survey"} both
+are survey-weighted) -- but on a whole-sample analysis of a design with
 globally unique PSU ids, the CV arm uses WEIGHTED nuisances as a
 simulation foil: it is a deliberately handicapped
 comparator there, not a recommended estimator. The CV arm's internal CV

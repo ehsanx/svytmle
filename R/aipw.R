@@ -3,8 +3,11 @@
 #
 # PROVENANCE: byte-faithful port of the reference AIPW benchmark
 #   (survey-tmle2/codes/arc_runs/R15_aipw_benchmark/aipw_helpers.R). The ONLY
-#   change is that the canonical building blocks (.sl, make_cf_folds, .se_des)
-#   are taken from this package's engine.R (NAMESPACE) instead of being sourced.
+#   changes are that the canonical building blocks (.sl, make_cf_folds, .se_des)
+#   are taken from this package's engine.R (NAMESPACE) instead of being sourced,
+#   and [PKG-EDIT] (2026-09-24) the opt-in `nuisance_weights = "survey"` mode for
+#   the AIPW-CF out-of-fold fits (engine.R .cf_train_weights). The default
+#   "unweighted" is the reference code path, verified bit-for-bit.
 #
 # An independent, literature-standard estimator (NOT TMLE, NOT the primary
 # estimator): survey-weighted augmented-IPW (one-step / DML), with the same
@@ -58,7 +61,10 @@
 # ---- aipw_arms(): AIPW-SF + AIPW-CF, shaped like run_estimators() -----------
 aipw_arms <- function(obs, learners = "SL.glm", g_floor = 0.05, V_cf = 5L,
                       W_cols = c("L1", "L2", "L3", "L4"),
-                      nest = FALSE, inpop = NULL) {
+                      nest = FALSE, inpop = NULL,
+                      nuisance_weights = c("unweighted", "survey")) {   # [PKG-EDIT]
+  nuisance_weights <- match.arg(nuisance_weights)
+  nw_survey <- identical(nuisance_weights, "survey")
   sub <- if (is.null(inpop)) seq_len(nrow(obs)) else which(inpop)
   d   <- obs[sub, , drop = FALSE]
   n   <- nrow(d); w <- d$weight
@@ -77,8 +83,9 @@ aipw_arms <- function(obs, learners = "SL.glm", g_floor = 0.05, V_cf = 5L,
   Q1_cf_raw <- Q0_cf_raw <- g_cf_raw <- numeric(n)
   for (v in sort(unique(fold))) {
     tr <- which(fold != v); ho <- which(fold == v)
-    qf <- .sl(d$Y[tr], XA[tr, ], weights = NULL, learners)   # UNWEIGHTED (ignorability)
-    gf <- .sl(d$A[tr], W[tr, ],  weights = NULL, learners)
+    wt <- if (nw_survey) .cf_train_weights(w, d$strata, d$cluster, fold, v) else NULL   # [PKG-EDIT]
+    qf <- .sl(d$Y[tr], XA[tr, ], weights = wt, learners)   # default UNWEIGHTED (ignorability)
+    gf <- .sl(d$A[tr], W[tr, ],  weights = wt, learners)
     Q1_cf_raw[ho] <- qf(Xa1[ho, ]); Q0_cf_raw[ho] <- qf(Xa0[ho, ])
     g_cf_raw[ho]  <- gf(W[ho, ])
   }
@@ -123,7 +130,8 @@ aipw_arms <- function(obs, learners = "SL.glm", g_floor = 0.05, V_cf = 5L,
     g_floor = g_floor, stringsAsFactors = FALSE)
 
   list(results = rbind(sf$row, cf$row),
-       diagnostics = list(drow = drow, D_sf = sf$D_centered, D_cf = cf$D_centered))
+       diagnostics = list(drow = drow, D_sf = sf$D_centered, D_cf = cf$D_centered,
+                          nuisance_weights = nuisance_weights))   # [PKG-EDIT] recorded
 }
 
 #' Survey-weighted AIPW comparator (single-fit and cross-fit)
@@ -146,6 +154,9 @@ aipw_arms <- function(obs, learners = "SL.glm", g_floor = 0.05, V_cf = 5L,
 #'   both; `"sf"` = single-fit, `"cf"` = cross-fit).
 #' @param family currently `"binomial"` only (binary outcome); a continuous
 #'   AIPW branch is not yet implemented.
+#' @param nuisance_weights `"unweighted"` (default) or `"survey"` for the AIPW-CF
+#'   out-of-fold nuisance fits; see [svytmle()]. The AIPW-SF single fit is always
+#'   weighted (weights normalised to mean 1), as before.
 #'
 #' @return An object of class `c("svyaipw", "svytmle")`: `results` has one row
 #'   per protocol (`method`, `b`, `se` = `se_lin`, `se_jkn`, `df`, `lcl`, `ucl`).
@@ -166,7 +177,9 @@ svyaipw <- function(design, outcome, treatment, covariates,
                     learners = c("SL.glm", "SL.earth", "SL.glmnet"),
                     subset = NULL, arms = c("sf", "cf"),
                     family = "binomial",
-                    cf_folds = 5L, g_bound = 0.05, level = 0.95) {
+                    cf_folds = 5L, g_bound = 0.05, level = 0.95,
+                    nuisance_weights = c("unweighted", "survey")) {
+  nuisance_weights <- match.arg(nuisance_weights)
   if (!identical(family, "binomial"))
     stop("svyaipw() currently supports family = \"binomial\" (binary outcome); ",
          "continuous-outcome AIPW is not yet implemented.", call. = FALSE)
@@ -176,13 +189,18 @@ svyaipw <- function(design, outcome, treatment, covariates,
     stop("`g_bound` must be a single number in (0, 0.5).", call. = FALSE)
   arms <- match.arg(arms, c("sf", "cf"), several.ok = TRUE)
   .check_learners(learners)
+  .check_nuisance_learners(learners, nuisance_weights)
+  if (identical(nuisance_weights, "survey") && !"cf" %in% arms)
+    warning("nuisance_weights = \"survey\" affects only the AIPW-CF fits (AIPW-SF is always weighted); ",
+            "it has no effect on the requested arms.", call. = FALSE)
 
   prep <- .prepare_engine_input(design, outcome, treatment, covariates,
                                 subset = subset, family = "binomial")
   ext <- prep$ext; rows <- prep$rows
 
   a  <- aipw_arms(prep$obs, learners = learners, g_floor = g_bound, V_cf = cf_folds,
-                  W_cols = prep$wnames, nest = TRUE, inpop = prep$inpop)
+                  W_cols = prep$wnames, nest = TRUE, inpop = prep$inpop,
+                  nuisance_weights = nuisance_weights)
   rr   <- a$results
   want <- unname(c(sf = "AIPW-SF", cf = "AIPW-CF")[arms])
   rr   <- rr[rr$method %in% want, , drop = FALSE]
@@ -208,6 +226,7 @@ svyaipw <- function(design, outcome, treatment, covariates,
     level       = level,
     g_bound     = g_bound,
     cf_folds    = cf_folds,
+    nuisance_weights = nuisance_weights,
     n           = prep$n_full,
     n_domain    = length(rows),
     n_psu       = length(unique(paste(ext$strata[rows], ext$cluster[rows]))),

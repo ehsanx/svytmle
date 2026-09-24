@@ -52,7 +52,7 @@
 #'
 #' @param designs a *list* of [survey::svydesign()] objects, one per imputation
 #'   (length `M >= 2`), each built from a completed data set with the same design.
-#' @param outcome,treatment,covariates,learners,subset,arms,family,cf_folds,inner_cv_folds,g_bound,level
+#' @param outcome,treatment,covariates,learners,subset,arms,family,cf_folds,inner_cv_folds,g_bound,level,nuisance_weights
 #'   passed through to [svytmle()] for each imputation (see [svytmle()]).
 #' @param seed optional integer base seed. When supplied, imputation `k` is run
 #'   under `set.seed(seed + 1000 * k)` so the cross-fit/SuperLearner splits are
@@ -85,8 +85,11 @@ svytmle_mi <- function(designs, outcome, treatment, covariates,
                        subset = NULL, arms = "cf",
                        family = c("binomial", "gaussian"),
                        cf_folds = 5L, inner_cv_folds = 5L, g_bound = 0.05,
-                       level = 0.95, seed = NULL) {
+                       level = 0.95, seed = NULL,
+                       nuisance_weights = c("unweighted", "survey")) {
   family <- match.arg(family)
+  nuisance_weights <- match.arg(nuisance_weights)
+  .check_nuisance_learners(learners, nuisance_weights)     # fail before the first imputation
   if (!is.list(designs) || inherits(designs, "survey.design"))
     stop("`designs` must be a LIST of survey.design objects (one per ",
          "imputation), e.g. lapply(mice::complete(mids, \"all\"), function(d) ",
@@ -109,7 +112,8 @@ svytmle_mi <- function(designs, outcome, treatment, covariates,
     fk <- svytmle(designs[[k]], outcome = outcome, treatment = treatment,
                   covariates = covariates, learners = learners, subset = subset,
                   arms = arms, family = family, cf_folds = cf_folds,
-                  inner_cv_folds = inner_cv_folds, g_bound = g_bound, level = level)
+                  inner_cv_folds = inner_cv_folds, g_bound = g_bound, level = level,
+                  nuisance_weights = nuisance_weights)
     rk <- fk$results[, c("method", "b", "se", "df")]
     rk$imp <- k
     per_imp[[k]] <- rk
@@ -159,6 +163,7 @@ svytmle_mi <- function(designs, outcome, treatment, covariates,
     level          = level,
     g_bound        = g_bound,
     cf_folds       = cf_folds,
+    nuisance_weights = nuisance_weights,
     learners       = learners,
     arms           = arms,
     outcome        = outcome,
@@ -225,7 +230,9 @@ print.svytmle_mi <- function(x, digits = 4, ...) {
   cat(sprintf(
     "svytmle_mi: MI-pooled survey-weighted TMLE (%s); m = %d imputations (Rubin/Barnard-Rubin)\n  outcome '%s' ~ treatment '%s' | %d adjustment covariate(s); learners: %s\n\n",
     fam, x$M, x$outcome, x$treatment, length(x$covariates),
-    paste(x$learners, collapse = " + ")))
+    paste0(paste(x$learners, collapse = " + "),
+           if (identical(x$nuisance_weights, "survey") && any(rr$method %in% c("Fully-Aware-CF", "Fully-Aware-CV")))
+             " (CF/CV nuisances survey-weighted)" else "")))
   out <- rr[, c("method", "b", "se", "df", "lcl", "ucl", "fmi")]
   num <- vapply(out, is.numeric, logical(1)); out[num] <- lapply(out[num], round, digits)
   print(out, row.names = FALSE)

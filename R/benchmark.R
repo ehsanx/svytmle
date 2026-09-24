@@ -60,7 +60,9 @@
       svytmle(bdes, object$outcome, object$treatment, object$covariates,
               learners = object$learners, arms = code, family = object$family,
               subset = subset_spec, cf_folds = object$cf_folds,
-              g_bound = object$g_bound, level = object$level),
+              g_bound = object$g_bound, level = object$level,
+              # refit in the fitted object's nuisance mode (NULL = a pre-0.1.2 object)
+              nuisance_weights = if (is.null(object$nuisance_weights)) "unweighted" else object$nuisance_weights),
       error = function(e) NULL)
     if (!is.null(fb)) bvals[b] <- fb$results$b[match(arm, fb$results$method)]
   }

@@ -164,20 +164,32 @@
 #'   which PSU lands in which fold is randomized; the total size imbalance is
 #'   bounded, `D = o(sqrt(m))`). `V` is reduced to the minimum number of PSUs
 #'   per stratum so every training fold spans every stratum (every stratum
-#'   must contribute at least 2 PSUs -- enforced); with 2 PSUs per stratum
-#'   this is leave-one-PSU-per-stratum-out.
-#' * **Unweighted out-of-fold nuisances.** The outcome regression and the
-#'   propensity score are fit on training folds WITHOUT survey weights
+#'   must contribute at least 2 PSUs -- enforced on the full design; in a
+#'   domain analysis a stratum with a single domain PSU is absent from one
+#'   training fold, which `nuisance_weights = "survey"` warns about); with 2
+#'   PSUs per stratum this is leave-one-PSU-per-stratum-out.
+#' * **Unweighted out-of-fold nuisances (default).** The outcome regression and
+#'   the propensity score are fit on training folds WITHOUT survey weights
 #'   (consistent under sampling ignorability, S independent of (A, Y) given
 #'   the covariates; this also avoids weighted-fit separation), and predicted
-#'   on the held-out fold.
+#'   on the held-out fold. When sampling may be informative given the
+#'   covariates (for example stage-2 selection probabilities that depend on
+#'   facility caseload), set `nuisance_weights = "survey"`: the fold-specific
+#'   fits then use the survey weights, rescaled within each training fold by
+#'   `m_h / m_train,h` (the stratum's PSU count over its PSUs in the training
+#'   fold) and normalised to mean 1, so each training fold represents the
+#'   population (provided every stratum has at least 2 analysed PSUs). Every
+#'   learner must use SuperLearner's `obsWeights`: survey mode refuses
+#'   wrappers that ignore them (e.g. `SL.earth`; use [SL.earth.w]). Targeting, the influence function and the design variance
+#'   are unchanged. The default reproduces the published analysis
+#'   bit-for-bit.
 #' * **Propensity truncation.** Out-of-fold propensity predictions are
 #'   truncated to `[g_bound, 1 - g_bound]` (default `[0.05, 0.95]`). (The
 #'   `"cv"` comparison arm's full-sample propensity predictions receive the
 #'   same truncation; the single-fit arms use the `tmle` engine's internal
 #'   bounds.)
-#' * **Weighted targeting.** Survey weights enter ONLY at the targeting and
-#'   variance steps. Targeting uses the `tmle` engine's arm-specific
+#' * **Weighted targeting.** In the default mode, survey weights enter ONLY at
+#'   the targeting and variance steps. Targeting uses the `tmle` engine's arm-specific
 #'   two-parameter logistic fluctuation (epsilon0, epsilon1) on the clever
 #'   covariates (H0W, H1W), with the survey weights as observation weights.
 #' * **Design-based variance.** The per-unit efficient influence function is
@@ -199,7 +211,8 @@
 #' unweighted TMLE, iid SE), and *Fully-Aware-CV* (`"cv"`; internal
 #' cross-validation instead of cross-fitting; needs at least two learners).
 #' On domain analyses the CV arm fits its nuisances unweighted, like the
-#' primary arm -- but on a whole-sample analysis of a design with
+#' primary arm (in the default mode; with `nuisance_weights = "survey"` both
+#' are survey-weighted) -- but on a whole-sample analysis of a design with
 #' globally unique PSU ids, the CV arm uses WEIGHTED nuisances as a
 #' simulation foil: it is a deliberately handicapped
 #' comparator there, not a recommended estimator. The CV arm's internal CV
@@ -279,6 +292,17 @@
 #' @param level confidence level (default 0.95) for the t reference (design
 #'   df). `confint()` can re-level a fitted object without refitting (the df
 #'   does not depend on the level).
+#' @param nuisance_weights `"unweighted"` (default; the published estimator,
+#'   valid under sampling ignorability given `covariates`) or `"survey"`
+#'   (opt-in): the cross-fitted arm's out-of-fold nuisance fits, and the `"cv"`
+#'   arm's full-sample fits, use normalised survey weights, with the
+#'   training-fold PSU-selection correction for the cross-fitted arm. Every
+#'   learner must honour SuperLearner's `obsWeights`: survey mode stops for
+#'   wrappers known to ignore them (`SL.earth` among them; use
+#'   `"SL.earth.w"`) and warns for wrappers it cannot confirm. The single-fit
+#'   `"fa"`/`"pa"` arms pass the survey weights to SuperLearner in both modes
+#'   (a learner that ignores `obsWeights` stays unweighted there too), and the
+#'   `"na"` foil stays unweighted. The mode is recorded in the fitted object.
 #'
 #' @return An object of class `svytmle`: a list whose main element
 #'   `results` is a data frame with one row per arm (`method`, the ATE `b`,
@@ -322,9 +346,11 @@ svytmle <- function(design, outcome, treatment, covariates,
                     cf_folds = 5L,
                     inner_cv_folds = 5L,
                     g_bound = 0.05,
-                    level = 0.95) {
+                    level = 0.95,
+                    nuisance_weights = c("unweighted", "survey")) {
   family   <- match.arg(family)
   variance <- match.arg(variance)
+  nuisance_weights <- match.arg(nuisance_weights)
   # a replicate-weight design can only yield a replicate variance
   if (inherits(design, "svyrep.design")) variance <- "replicate"
   if (!is.numeric(level) || length(level) != 1 || level <= 0 || level >= 1)
@@ -352,6 +378,10 @@ svytmle <- function(design, outcome, treatment, covariates,
             "it will be skipped (as in the reference engine).", call. = FALSE)
   }
   .check_learners(learners)
+  .check_nuisance_learners(learners, nuisance_weights)
+  if (identical(nuisance_weights, "survey") && !any(c("cf", "cv") %in% eng_arms))
+    warning("nuisance_weights = \"survey\" affects only the \"cf\" and \"cv\" arms; ",
+            "it has no effect on the requested arms.", call. = FALSE)
 
   prep <- .prepare_engine_input(design, outcome, treatment, covariates,
                                 subset = subset, family = family,
@@ -362,7 +392,8 @@ svytmle <- function(design, outcome, treatment, covariates,
   r <- run_estimators(prep$obs, learners = learners, V_cf = cf_folds,
                       inner_cv_folds = inner_cv_folds, g_oof_bound = g_bound,
                       W_cols = wnames, nest = TRUE, inpop = inpop,
-                      family = family, arms = eng_arms)
+                      family = family, arms = eng_arms,
+                      nuisance_weights = nuisance_weights)
   if (is.null(r$results))
     stop("no estimator arm was run (requested: ",
          paste(eng_arms, collapse = ", "), ").", call. = FALSE)
@@ -412,6 +443,7 @@ svytmle <- function(design, outcome, treatment, covariates,
     level       = level,
     g_bound     = g_bound,
     cf_folds    = cf_folds,
+    nuisance_weights = nuisance_weights,
     n           = prep$n_full,
     n_domain    = length(rows),
     n_psu       = length(unique(paste(ext$strata[rows], ext$cluster[rows]))),

@@ -24,10 +24,12 @@ unit (PSU).
   leave-one-PSU-per-stratum-out). This removes the Donsker-class
   complexity restriction on the nuisance learners while respecting the
   dependence unit of the design.
-- **Unweighted out-of-fold nuisance fits** — the outcome regression and
+- **Unweighted out-of-fold nuisance fits (default)** — the outcome regression and
   propensity score are fit *without* survey weights (valid under sampling
   ignorability, S ⊥ (A, Y) | C; also avoids weighted-fit separation), and
-  predicted out-of-fold.
+  predicted out-of-fold. When sampling may be informative given C, pass
+  `nuisance_weights = "survey"` (0.1.2+) to fit them with the survey weights,
+  corrected for each training fold's PSU selection.
 - **Propensity truncation** — out-of-fold propensities truncated to
   [0.05, 0.95].
 - **Survey weights only at targeting and variance** — targeting uses the

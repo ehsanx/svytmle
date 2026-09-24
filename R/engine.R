@@ -12,7 +12,15 @@
 #       call sequence — and therefore the RNG stream — is IDENTICAL to the
 #       reference implementation;
 #   (3) the diagnostics block is assembled conditionally on the enabled
-#       arms (identical content and column order when all arms run).
+#       arms (identical content and column order when all arms run);
+#   (4) run_estimators() gains `nuisance_weights` (2026-09-24). The default
+#       "unweighted" takes EXACTLY the reference code path (same calls, same
+#       RNG stream; verified bit-for-bit by tests/testthat/test-nuisance-weights.R
+#       against outputs recorded from the unmodified package). "survey" is an
+#       opt-in mode that fits the cross-fitted (and CV-arm) nuisances with
+#       normalised survey weights, including the training-fold PSU-selection
+#       correction (.cf_train_weights); targeting, EIF reconstruction and the
+#       design variance are untouched.
 # DO NOT "improve" this file: numerical equivalence with the as-run
 # pipeline is verified by tests/ and inst/equivalence/ and any change here
 # invalidates that equivalence.
@@ -143,6 +151,29 @@ make_cf_folds <- function(strata, cluster, V) {
   fold
 }
 
+# ---- [PKG-EDIT] (4) training-fold survey weights for nuisance_weights = "survey"
+# A training fold holds m_train,h of the m_h analysed PSUs of stratum h, so each
+# training PSU stands for m_h / m_train,h times as many population PSUs as it does
+# in the full sample. Weights w_i * m_h / m_train,h (stratum of i), normalised to
+# mean 1 over the training rows (raw survey weights can diverge glm's IRLS; the
+# normalisation leaves every weighted fit's estimating equations unchanged).
+# PSUs are keyed on the (stratum, PSU) pair, as in make_cf_folds().
+.cf_train_weights <- function(w, strata, cluster, fold, v) {
+  tr   <- which(fold != v)
+  miss <- setdiff(unique(as.character(strata)), unique(as.character(strata[tr])))
+  if (length(miss))            # e.g. a domain with a single PSU in some stratum
+    warning("nuisance_weights = \"survey\": stratum/strata ", paste(sQuote(miss), collapse = ", "),
+            " have no PSU in cross-fit training fold ", v, " (fewer than 2 analysed PSUs); ",
+            "their held-out rows are predicted from a fit that excludes them. Consider collapsing strata.",
+            call. = FALSE)
+  psu  <- paste(strata, cluster, sep = "\r")
+  m_h  <- tapply(psu, strata, function(x) length(unique(x)))
+  m_tr <- tapply(psu[tr], strata[tr], function(x) length(unique(x)))
+  s    <- as.character(strata[tr])
+  wt   <- w[tr] * as.numeric(m_h[s] / m_tr[s])
+  wt / mean(wt)
+}
+
 # ---- helper: SuperLearner fit returning a predictor closure -----------------
 # For a SINGLE-learner library the internal CV only weights one learner (weight=1
 # regardless of V) and the final fit is on all data either way, so V=2 is
@@ -164,9 +195,12 @@ make_cf_folds <- function(strata, cluster, V) {
 run_estimators <- function(obs, learners = "SL.glm", V_cf = 5L, inner_cv_folds = 5L,
                            g_oof_bound = 0.05, W_cols = c("L1", "L2", "L3", "L4"),
                            nest = FALSE, inpop = NULL, family = "binomial",
-                           arms = c("fa", "pa", "na", "cv", "cf")) {
+                           arms = c("fa", "pa", "na", "cv", "cf"),
+                           nuisance_weights = c("unweighted", "survey")) {   # [PKG-EDIT] (4)
   # [PKG-EDIT] arm guards (no RNG is consumed by these checks)
   arms  <- match.arg(arms, several.ok = TRUE)
+  nuisance_weights <- match.arg(nuisance_weights)            # [PKG-EDIT] (4) no RNG consumed
+  nw_survey <- identical(nuisance_weights, "survey")
   do_fa <- any(c("fa", "pa") %in% arms)
   do_na <- "na" %in% arms
   do_cv <- "cv" %in% arms
@@ -231,7 +265,8 @@ run_estimators <- function(obs, learners = "SL.glm", V_cf = 5L, inner_cv_folds =
     # like the primary CF arm (valid under S _||_ (A,Y) | C), so CV and CF differ
     # only in internal-CV vs cross-fitting and the weighted full-sample fit cannot
     # separate (cf. the E2/L2 sign-flip). Simulation path keeps weighted CV as a foil.
-    w_cv <- if (is.null(inpop)) w else rep(1, n)
+    w_cv <- if (nw_survey) w / mean(w)                       # [PKG-EDIT] (4) opt-in weighted
+            else if (is.null(inpop)) w else rep(1, n)
     qg <- SuperLearner(d$Y, XA, family = Qfam, SL.library = learners,
                        obsWeights = w_cv, cvControl = cvc)
     gg <- SuperLearner(d$A, W,  family = binomial(), SL.library = learners,
@@ -251,8 +286,9 @@ run_estimators <- function(obs, learners = "SL.glm", V_cf = 5L, inner_cv_folds =
     Q0o <- Q1o <- g1o <- numeric(n)
     for (v in sort(unique(fold))) {
       tr <- which(fold != v); ho <- which(fold == v)
-      qf <- .sl(d$Y[tr], XA[tr, ], weights = NULL, learners, family = Qfam)        # UNWEIGHTED (ignorability)
-      gf <- .sl(d$A[tr], W[tr, ],  weights = NULL, learners, family = binomial())
+      wt <- if (nw_survey) .cf_train_weights(w, d$strata, d$cluster, fold, v) else NULL   # [PKG-EDIT] (4)
+      qf <- .sl(d$Y[tr], XA[tr, ], weights = wt, learners, family = Qfam)        # default UNWEIGHTED (ignorability)
+      gf <- .sl(d$A[tr], W[tr, ],  weights = wt, learners, family = binomial())
       Q1o[ho] <- qf(Xa1[ho, ]); Q0o[ho] <- qf(Xa0[ho, ]); g1o[ho] <- gf(W[ho, ])
     }
     g1o <- pmin(pmax(g1o, g_oof_bound), 1 - g_oof_bound)
@@ -291,6 +327,7 @@ run_estimators <- function(obs, learners = "SL.glm", V_cf = 5L, inner_cv_folds =
   diag <- list(eif_fa = if (do_fa) e_fa$eif else NULL,
                g_fa   = if (do_fa) fa$g$g1W else NULL,
                g_cf   = if (do_cf) g1o else NULL,
-               drow   = drow, arms = arm_comp)
+               drow   = drow, arms = arm_comp,
+               nuisance_weights = nuisance_weights)                # [PKG-EDIT] (4) recorded
   list(results = do.call(rbind, res), diagnostics = diag)
 }
