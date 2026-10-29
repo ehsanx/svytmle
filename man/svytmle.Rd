@@ -28,8 +28,8 @@ design -- select analytic domains with \code{subset}, do not pass a
 \code{subset()}-ed design). PPS and calibrated/post-stratified designs are
 rejected. A replicate-weight design (\code{\link[survey:svrepdesign]{survey::svrepdesign()}}) is accepted
 and forces \code{variance = "replicate"}; because it carries no PSU/strata, its
-cross-fitting falls back to observation-level (i.i.d.) folds, and the
-numerical equivalence with the published analysis (PSU-level) does not apply.}
+cross-fitting falls back to observation-level folds (each row its own
+unit).}
 
 \item{outcome}{name of the binary (0/1) outcome column in the design's
 variables.}
@@ -54,11 +54,10 @@ character subset of \code{c("fa", "pa", "na", "cv", "cf")}.}
 
 \item{family}{outcome family: \code{"binomial"} (default, the primary binary
 risk-difference estimator) or \code{"gaussian"} for a bounded continuous
-outcome (mean difference). The gaussian branch is a separate, \strong{opt-in,
-unvalidated} estimator: the outcome is rescaled to \verb{[0, 1]} for the
-logistic fluctuation, the treatment model stays binomial, and the Q-side
-truncation is skipped. The numerical validation covers only the default
-\code{"binomial"} path.}
+outcome (mean difference). The gaussian branch is a separate, opt-in
+estimator: the outcome is rescaled to \verb{[0, 1]} for the logistic
+fluctuation, the treatment model stays binomial, and the Q-side clipping
+is skipped.}
 
 \item{variance}{variance estimator: \code{"linearization"} (default, the primary
 design-based Taylor SE) or \code{"replicate"}, which keeps the same point
@@ -66,16 +65,17 @@ estimate and per-unit influence function but takes the SE (and the
 t-reference df) from a replicate-weight design. \code{"replicate"} supports
 \code{arms} \code{"cf"} and/or \code{"fa"} only (the foil arms are linearization
 comparisons), and unlocks designs that ship replicate weights (BRFSS,
-NHIS-BRR, CCHS, ACS, DHS). The replicate point estimate is validated only
-on a linearization design (PSU-level cross-fitting); see \code{design}.}
+NHIS-BRR, CCHS, ACS, DHS). With a replicate-weight \code{design} the folds are
+observation-level; see \code{design}.}
 
 \item{replicate_type}{replicate scheme passed to \code{\link[survey:as.svrepdesign]{survey::as.svrepdesign()}}
 when \code{variance = "replicate"} and \code{design} is a linearization design
 (default \code{"JKn"}, the stratified delete-one-PSU jackknife). Ignored when
 \code{design} already carries replicate weights.}
 
-\item{cf_folds}{target number of cross-fitting folds \code{V} (default 5;
-reduced to the minimum PSUs-per-stratum, never below 2).}
+\item{cf_folds}{requested number of cross-fitting folds (default 5),
+reduced to the smallest number of analysed PSUs in any stratum, but not
+below 2 (see Details).}
 
 \item{inner_cv_folds}{folds for the \code{"cv"} comparison arm's internal CV.}
 
@@ -87,8 +87,8 @@ to targeting by the \code{"cf"} (out-of-fold) and \code{"cv"} (full-sample) arms
 df). \code{confint()} can re-level a fitted object without refitting (the df
 does not depend on the level).}
 
-\item{nuisance_weights}{\code{"unweighted"} (default; the published estimator,
-valid under sampling ignorability given \code{covariates}) or \code{"survey"}
+\item{nuisance_weights}{\code{"unweighted"} (default; assumes sampling is
+ignorable given \code{covariates}) or \code{"survey"}
 (opt-in): the cross-fitted arm's out-of-fold nuisance fits, and the \code{"cv"}
 arm's full-sample fits, use normalised survey weights, with the
 training-fold PSU-selection correction for the cross-fitted arm. Every
@@ -113,60 +113,67 @@ influence functions needed for relative effects are in
 }
 \description{
 Estimates the population average treatment effect (risk difference) from
-complex survey data, with a design-based (Taylor-series linearization)
-variance that treats the first-stage sampling unit (PSU) as the
-independent unit. The default \code{arms = "cf"} is the recommended cross-fitted
-estimator; \code{arms = "all"} adds four design-awareness comparison arms.
+complex survey data. Nuisance models are cross-fitted on folds of whole
+first-stage sampling units (PSUs) within strata, targeting is one pooled
+survey-weighted step, and the standard error is the stratified
+ultimate-cluster linearization variance. The default \code{arms = "cf"} is the
+recommended cross-fitted estimator; \code{arms = "all"} adds four
+design-awareness comparison arms.
 }
 \details{
-The cross-fitted estimator is numerically validated against the published
-analysis of Karim (2026): at a fixed seed it reproduces that paper's results
-bit-for-bit, as checked by the package's equivalence tests and the scripts in
-\code{system.file("equivalence", package = "svytmle")}.
-
-The primary estimator (\code{"cf"}, \emph{Fully-Aware-CF}) is, exactly:
+The primary estimator (\code{"cf"}, \emph{Fully-Aware-CF}) is:
 \itemize{
-\item \strong{PSU-level cross-fitting.} Folds are whole PSUs nested within strata.
-Within each stratum the balanced cyclic fold-size pattern is assigned to
-PSUs in random order (a stratum with 3 PSUs and \code{V = 2} splits 2--1;
-which PSU lands in which fold is randomized; the total size imbalance is
-bounded, \code{D = o(sqrt(m))}). \code{V} is reduced to the minimum number of PSUs
-per stratum so every training fold spans every stratum (every stratum
-must contribute at least 2 PSUs -- enforced on the full design; in a
-domain analysis a stratum with a single domain PSU is absent from one
-training fold, which \code{nuisance_weights = "survey"} warns about); with 2
-PSUs per stratum this is leave-one-PSU-per-stratum-out.
-\item \strong{Unweighted out-of-fold nuisances (default).} The outcome regression and
-the propensity score are fit on training folds WITHOUT survey weights
-(consistent under sampling ignorability, S independent of (A, Y) given
-the covariates; this also avoids weighted-fit separation), and predicted
-on the held-out fold. When sampling may be informative given the
-covariates (for example stage-2 selection probabilities that depend on
-facility caseload), set \code{nuisance_weights = "survey"}: the fold-specific
-fits then use the survey weights, rescaled within each training fold by
-\verb{m_h / m_train,h} (the stratum's PSU count over its PSUs in the training
-fold) and normalised to mean 1, so each training fold represents the
-population (provided every stratum has at least 2 analysed PSUs). Every
-learner must use SuperLearner's \code{obsWeights}: survey mode refuses
-wrappers that ignore them (e.g. \code{SL.earth}; use \link{SL.earth.w}). Targeting, the influence function and the design variance
-are unchanged. The default reproduces the published analysis
-bit-for-bit.
-\item \strong{Propensity truncation.} Out-of-fold propensity predictions are
-truncated to \verb{[g_bound, 1 - g_bound]} (default \verb{[0.05, 0.95]}). (The
-\code{"cv"} comparison arm's full-sample propensity predictions receive the
-same truncation; the single-fit arms use the \code{tmle} engine's internal
-bounds.)
-\item \strong{Weighted targeting.} In the default mode, survey weights enter ONLY at
-the targeting and variance steps. Targeting uses the \code{tmle} engine's arm-specific
-two-parameter logistic fluctuation (epsilon0, epsilon1) on the clever
-covariates (H0W, H1W), with the survey weights as observation weights.
-\item \strong{Design-based variance.} The per-unit efficient influence function is
-reconstructed UNWEIGHTED from the targeted \code{Qstar} and \code{g1W} (avoiding
-the double-weighting that inflates the SE if the weight-incorporated
-\code{IC.ATE} is fed to \code{svymean}), then its design variance is computed by
-\code{survey::svymean} on the stratified-cluster design. Confidence
-intervals use a t reference with the design degrees of freedom
-(number of PSUs minus number of strata).
+\item \strong{PSU-level cross-fitting.} Folds are whole PSUs within strata (a PSU is
+identified by its stratum and PSU id). The requested number of folds
+\code{cf_folds} is reduced to the smallest number of analysed PSUs in any
+stratum, but not below 2; the number used, \code{V}, is reported as
+\code{diagnostics$cf_V_eff}. When every stratum has at least 2 analysed PSUs,
+every training fold therefore contains PSUs from every stratum. Within
+each stratum the fold labels \code{rep_len(1:V, m_h)} are randomly permuted
+over the stratum's \code{m_h} PSUs: a stratum's folds are exactly balanced when
+\code{V} divides \code{m_h}, and otherwise differ in size by at most one PSU.
+Because each stratum's extra PSUs go to the lowest-numbered folds,
+whole-sample fold sizes can differ by more than one PSU (by up to the
+number of strata whose PSU count is not a multiple of \code{V}). With 2 PSUs
+per stratum this is leave-one-PSU-per-stratum-out. Every stratum of the
+full design must contribute at least 2 PSUs; in a domain analysis a
+stratum with a single domain PSU is absent from one training fold, which
+\code{nuisance_weights = "survey"} warns about.
+\item \strong{Nuisance fits.} By default (\code{nuisance_weights = "unweighted"}) the
+outcome regression and the propensity score are fit on the training folds
+without survey weights and predicted on the held-out fold. This assumes
+sampling is ignorable given the covariates (S independent of (A, Y) given
+the covariates) and avoids weighted-fit separation. When sampling may be
+informative given the covariates (for example stage-2 selection
+probabilities that depend on facility caseload), set
+\code{nuisance_weights = "survey"}: the fold-specific fits then use the survey
+weights, rescaled within each training fold by \verb{m_h / m_train,h} (the
+stratum's PSU count over its PSUs in the training fold) and normalised to
+mean 1, so that each training fold is reweighted to the population.
+Every learner must use SuperLearner's \code{obsWeights}: survey mode refuses
+wrappers that ignore them (e.g. \code{SL.earth}; use \link{SL.earth.w}).
+Targeting, the influence function and the design variance are the same
+in both modes.
+\item \strong{Truncation and clipping.} Out-of-fold propensity predictions are
+truncated to \verb{[g_bound, 1 - g_bound]} (default \verb{[0.05, 0.95]}), and for a
+binary outcome the out-of-fold outcome predictions are clipped to
+\verb{[0.001, 0.999]} before targeting. (The \code{"cv"} comparison arm's
+full-sample predictions receive the same truncation and clipping; the
+single-fit arms use the \code{tmle} engine's internal bounds.)
+\item \strong{Pooled weighted targeting.} The out-of-fold predictions of all folds
+enter one call to \code{\link[tmle:tmle]{tmle::tmle()}}: a single arm-specific two-parameter
+logistic fluctuation (epsilon0, epsilon1) on the clever covariates (H0W,
+H1W), common to all folds, with the survey weights as observation
+weights. In the default mode survey weights enter only at this step and
+at the variance step.
+\item \strong{Variance and intervals.} The per-unit influence function is
+reconstructed unweighted from the targeted \code{Qstar} and \code{g1W} (feeding the
+weight-incorporated \code{IC.ATE} to \code{svymean} would weight it twice). Its
+variance is the stratified ultimate-cluster linearization variance,
+computed by \code{survey::svymean()} on the PSU/strata design without a
+first-stage finite-population correction (an FPC in \code{design} is ignored,
+with a warning). Confidence intervals use a Student-t reference with the
+design degrees of freedom (number of PSUs minus number of strata).
 \item \strong{Domain (sub-population) analyses.} With \code{subset}, nuisances and
 targeting are fit on the domain, while the variance is computed on the
 FULL design then subset (subset the design, not the data), so PSUs
@@ -195,21 +202,51 @@ carries the nesting information; the primary arm is numerically
 unaffected, and the CV arm then uses its real-data (unweighted)
 convention.
 
-\strong{Scope.} Binary outcome and binary treatment, coded 0/1 (logical is
-accepted; for a two-level factor the SECOND level is coded 1, with a
-message -- relevel first if your exposure level is not the second).
-The primary variance is
-the with-replacement first-stage (no-FPC) linearization, which is
-calibrated for the super-population ATE while applying an FPC
-under-covers. PPS-without-replacement and calibrated/post-stratified
-designs are out of scope and rejected.
+\strong{Data and designs.} Binary outcome and binary treatment, coded 0/1
+(logical is accepted; for a two-level factor the SECOND level is coded 1,
+with a message -- relevel first if your exposure level is not the second);
+\code{family = "gaussian"} allows a bounded continuous outcome. Designs declared
+as PPS without replacement and calibrated or post-stratified designs are
+rejected.
+
+\strong{Theory and scope.} The function accepts more designs and options than
+current theory covers, and accepting an input does not establish valid
+inference for it. A separate methods paper (Karim, 2026, arXiv:2610.36402;
+see References) gives sufficient conditions under which the cross-fitted
+AIPW estimator, and a pooled-targeting TMLE variant, are asymptotically
+normal under the joint model--design law (population generation and
+sampling) about a finite-population contrast: the census average of the
+AIPW estimating function at the true nuisance functions. The conditions
+include stratified simple random
+sampling of PSUs without replacement at the first stage (the second stage
+may use unequal probabilities), a fixed number of whole-PSU folds with
+exactly equal within-stratum shares, a model for how the population's
+clusters are generated, convergence-rate conditions on the nuisance
+estimators, targeting conditions and further regularity conditions. Under
+them the ultimate-cluster variance estimator is consistent for a
+with-replacement variance that is at least the without-replacement design
+variance. The result is asymptotic; it does not establish the finite-sample
+accuracy of the Student-t or any other interval. The automatic folds
+described above are exactly balanced only when \code{V} divides every stratum's
+PSU count, so in general they are outside that exact-balance result. The
+paper's simulations used an independent implementation and do not test
+this package's functions. Unequal-probability selection of PSUs within
+strata, replicate-weight designs and variance, domain analyses, multiple
+imputation, relative effects, continuous outcomes and the comparison arms
+are implemented but are not covered by that result; this neither
+establishes nor rules out their validity.
+
+\strong{Relation to the arXiv preprint.} The engine is a port of the reference
+implementation accompanying Karim (2026). Scripts in
+\code{system.file("equivalence", package = "svytmle")} compare the two at fixed
+seeds; such comparisons check the port, not the estimator's statistical
+properties.
 
 \strong{Reproducibility.} All randomness (fold assignment, SuperLearner
 cross-validation) comes from R's RNG: call \code{set.seed()} before
 \code{svytmle()}. No random numbers are consumed between your \code{set.seed()}
 and the engine, and \code{arms = "all"} runs the arms in a fixed order, so a fit
-is bit-reproducible given the same seed, data, and package versions (see the
-package's equivalence tests).
+is reproducible given the same seed, data, and package versions.
 }
 \examples{
 \donttest{
@@ -226,7 +263,12 @@ fit
 }
 \references{
 Karim, M. E. (2026). Cross-Fitted Survey-Weighted TMLE with
-Design-Based Variance for Causal Machine Learning. \emph{Submitted.}
+Design-Based Variance for Causal Machine Learning. arXiv:2606.30918.
+\url{https://arxiv.org/abs/2606.30918}
+
+Karim, M. E. (2026). Finite-population inference for cross-fitted
+estimators of treatment contrasts in stratified multistage surveys.
+arXiv:2610.36402. \url{https://arxiv.org/abs/2610.36402}
 }
 \seealso{
 \code{\link[=svytmle_mi]{svytmle_mi()}} for multiple-imputation (Rubin) pooling;

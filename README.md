@@ -4,42 +4,48 @@
 [![R](https://img.shields.io/badge/R-%E2%89%A5%204.1-276DC3.svg)](https://www.r-project.org/)
 
 **Survey-weighted, cross-fitted TMLE of the population average treatment
-effect (ATE), with a design-based variance, for complex survey data.**
+effect (ATE) for complex survey data.**
 
-`svytmle()` takes any `survey::svydesign` plus an outcome / treatment /
-covariate specification and returns the population ATE (risk difference) with a
-design-based (Taylor-series linearization) standard error and a *t*-reference
-confidence interval on the design degrees of freedom (#PSUs − #strata). It is
-built for the stratified, multistage, unequally-weighted designs of real
-surveys (NHANES, BRFSS, NHIS, …), and lets flexible machine-learning nuisance
-estimators stay valid by cross-fitting at the level of the first-stage sampling
-unit (PSU).
+`svytmle()` takes a `survey::svydesign` plus an outcome / treatment /
+covariate specification and returns the population ATE (risk difference). The
+nuisance models are cross-fitted on folds of whole first-stage sampling units
+(PSUs) within strata. The standard error is the stratified ultimate-cluster
+linearization variance, without a first-stage finite-population correction,
+and the confidence interval uses a Student-*t* reference on the design degrees
+of freedom (#PSUs − #strata). The function accepts the stratified, multistage,
+unequally weighted designs of real surveys (NHANES, BRFSS, NHIS, …);
+[Scope and theory](#scope-and-theory) explains which settings have
+established theoretical results.
 
 ## How the estimator works
 
-- **PSU-level cross-fitting** — folds are whole first-stage sampling units
-  (PSUs) nested within strata; within each stratum the balanced cyclic
-  fold-size pattern is assigned to PSUs in random order (a 3-PSU stratum
-  splits 2–1; with 2 PSUs per stratum this is
-  leave-one-PSU-per-stratum-out). This removes the Donsker-class
-  complexity restriction on the nuisance learners while respecting the
-  dependence unit of the design.
+- **PSU-level cross-fitting** — folds are whole PSUs within strata. The
+  requested number of folds (`cf_folds`, default 5) is reduced to the smallest
+  number of PSUs in any stratum, but not below 2; the number used is reported
+  in `fit$diagnostics$cf_V_eff`. Within each stratum, PSUs are assigned to
+  folds at random so that fold sizes differ by at most one PSU (a 3-PSU
+  stratum with 2 folds splits 2–1). Each stratum's extra PSUs go to the
+  lowest-numbered folds, so across the whole sample fold sizes can differ by
+  more than one PSU. With 2 PSUs per stratum this is
+  leave-one-PSU-per-stratum-out.
 - **Unweighted out-of-fold nuisance fits (default)** — the outcome regression and
-  propensity score are fit *without* survey weights (valid under sampling
-  ignorability, S ⊥ (A, Y) | C; also avoids weighted-fit separation), and
+  propensity score are fit *without* survey weights (this assumes sampling
+  ignorability, S ⊥ (A, Y) | C, and avoids weighted-fit separation), and
   predicted out-of-fold. When sampling may be informative given C, pass
   `nuisance_weights = "survey"` (0.1.2+) to fit them with the survey weights,
   corrected for each training fold's PSU selection.
-- **Propensity truncation** — out-of-fold propensities truncated to
-  [0.05, 0.95].
-- **Survey weights only at targeting and variance** — targeting uses the
-  `tmle` engine's arm-specific two-parameter logistic fluctuation
-  (ε₀, ε₁) on the clever covariates (H0W, H1W) with the survey weights as
-  observation weights.
-- **Design-based variance** — the per-unit influence function is
+- **Truncation and clipping** — out-of-fold propensities are truncated to
+  [0.05, 0.95] (`g_bound`), and binary-outcome predictions are clipped to
+  [0.001, 0.999] before targeting.
+- **Pooled weighted targeting** — the out-of-fold predictions of all folds
+  enter one targeting step of the `tmle` engine: an arm-specific
+  two-parameter logistic fluctuation (ε₀, ε₁) on the clever covariates
+  (H0W, H1W), with the survey weights as observation weights.
+- **Ultimate-cluster variance** — the per-unit influence function is
   reconstructed *unweighted* from the targeted nuisances (avoiding
-  double-weighting), and `survey::svymean` supplies the stratified-cluster
-  linearization variance; CIs use *t* with df = #PSU − #strata.
+  double-weighting), and `survey::svymean` supplies the stratified
+  ultimate-cluster linearization variance, without a first-stage
+  finite-population correction; CIs use Student-*t* with df = #PSU − #strata.
 - **Domain (sub-population) analyses** — with `subset = ~ ...`, nuisances are
   fit on the domain while the variance is computed on the full design then
   subset (subset the design, not the data).
@@ -48,12 +54,47 @@ unit (PSU).
 > outcomes) and not `tmle` (i.i.d.-data TMLE; used internally here for the
 > targeting step only).
 
+## Scope and theory
+
+The package implements more than current theory covers. Accepting a design
+or option does not establish valid inference for it.
+
+- **Established results.** A separate methods paper (Karim, 2026,
+  *Finite-population inference for cross-fitted estimators of treatment
+  contrasts in stratified multistage surveys*, arXiv:2610.36402) gives sufficient
+  conditions under which the cross-fitted AIPW estimator, and a
+  pooled-targeting TMLE variant, are asymptotically normal under the joint
+  model–design law (population generation and sampling) about a
+  finite-population contrast: the census average of the AIPW estimating
+  function at the true nuisance functions. The
+  conditions include first-stage stratified simple random sampling of PSUs
+  without replacement, a fixed number of whole-PSU folds with exactly equal
+  within-stratum shares, a model for how the clusters are generated, and
+  convergence-rate conditions on the nuisance estimators. Under them the
+  ultimate-cluster variance is consistent for a with-replacement variance
+  that is at least the without-replacement design variance.
+- **Where the package differs.** The automatic folds are exactly balanced
+  only when the number of folds divides every stratum's PSU count, so in
+  general they are outside that exact-balance result.
+- **What the paper's numerical work covers.** Its simulations used an
+  independent implementation, not this package. Its application used
+  `svytmle` 0.1.2 (commit `5534234`); the paper's reproduction materials
+  ([svycf-reproducibility v1.1.1](https://github.com/ehsanx/svycf-reproducibility/releases/tag/v1.1.1))
+  include that exact build.
+- **Other features** — unequal-probability selection of PSUs within strata,
+  replicate-weight designs and variance, domain analyses, multiple
+  imputation, risk and odds ratios, continuous outcomes, and the single-fit
+  and other comparison arms — are implemented but not covered by that
+  result. This neither establishes nor rules out their validity.
+
+The *Theory and scope* section of `?svytmle` gives the details.
+
 ## Installation
 
 ```r
 # install.packages(c("survey", "SuperLearner", "surveyCV", "tmle",
 #                    "earth", "glmnet"))
-# remotes::install_github("ehsanx/svytmle")   # once public
+# remotes::install_github("ehsanx/svytmle")   # the repository's default branch
 devtools::install("path/to/svytmle", build_vignettes = TRUE)
 ```
 
@@ -125,21 +166,28 @@ benchmark_compute(des, "Y", "A", covariates)              # per-estimator wall/C
 The NHANES vignettes are precomputed (CRAN-safe) and show how to rebuild the
 analytic frames from public NHANES files via `nhanesA`.
 
-## Validation and reproducibility
+## Reproducibility
 
-A fit is deterministic given `set.seed()` immediately before `svytmle()`. The
-estimator is numerically validated against the published analysis of
-Karim (2026): equivalence checks in `inst/equivalence/` confirm the package
-reproduces that paper's simulation and NHANES results bit-for-bit at a fixed
-seed, and the test suite re-checks them on every run (see
-`inst/equivalence/README.md`).
+A fit is deterministic given `set.seed()` immediately before `svytmle()`, with
+the same data and package versions. The estimation engine is a port of the
+reference implementation accompanying the arXiv preprint (Karim, 2026); the
+scripts in `inst/equivalence/` compare the two at fixed seeds (see
+`inst/equivalence/README.md`). These comparisons check the port, not the
+estimator's statistical properties.
 
-## Methods reference
+## References
 
 Karim, M. E. (2026). *Cross-Fitted Survey-Weighted TMLE with Design-Based
-Variance for Causal Machine Learning.* Manuscript submitted for publication.
-Code: <https://github.com/ehsanx/Survey-TMLE-codes>. Run `citation("svytmle")`
-for the formatted entry.
+Variance for Causal Machine Learning.* arXiv:2606.30918.
+<https://arxiv.org/abs/2606.30918>. Code:
+<https://github.com/ehsanx/Survey-TMLE-codes>. The preprint this package
+accompanies.
+
+Karim, M. E. (2026). *Finite-population inference for cross-fitted estimators
+of treatment contrasts in stratified multistage surveys.* arXiv:2610.36402.
+<https://arxiv.org/abs/2610.36402>. The separate methods paper.
+
+Run `citation("svytmle")` to cite the package and the preprint.
 
 ## License
 

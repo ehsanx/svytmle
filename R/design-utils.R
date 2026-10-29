@@ -23,20 +23,22 @@
 .check_design <- function(design, allow_replicate = FALSE) {
   if (inherits(design, "svyrep.design")) {
     if (allow_replicate) return(invisible(TRUE))
-    stop("svytmle() needs a linearization design built with survey::svydesign(); ",
-         "replicate-weight designs (svrepdesign) need variance = \"replicate\".",
+    stop("replicate-weight designs (svrepdesign) are supported only by ",
+         "svytmle(..., variance = \"replicate\"); svyaipw() needs a linearization ",
+         "design built with survey::svydesign().",
          call. = FALSE)
   }
   if (!inherits(design, "survey.design"))
     stop("`design` must be a survey design object built with survey::svydesign().",
          call. = FALSE)
   if (!is.null(design$pps) && !identical(design$pps, FALSE))
-    stop("PPS-without-replacement designs are outside the supported scope of the ",
-         "estimator (see the paper's Section 6 scope statement).", call. = FALSE)
+    stop("PPS-without-replacement designs are not supported: the variance treats ",
+         "first-stage PSUs as sampled with replacement within strata. See ?svytmle.",
+         call. = FALSE)
   if (!is.null(design$postStrata))
-    stop("Calibrated / post-stratified designs are outside the supported scope of ",
-         "the estimator (see the paper's Section 6 scope statement). Supply the ",
-         "uncalibrated design.", call. = FALSE)
+    stop("Calibrated / post-stratified designs are not supported: the variance does ",
+         "not account for calibration. Supply the uncalibrated design; see ?svytmle.",
+         call. = FALSE)
   cl <- design$call
   if (is.call(cl)) {
     fname <- deparse(cl[[1]])
@@ -47,11 +49,10 @@
            "argument of svytmle().", call. = FALSE)
   }
   if (!is.null(design$fpc$popsize))
-    warning("`design` carries finite-population corrections; the primary ",
-            "estimator uses the no-FPC (with-replacement first stage) variance, ",
-            "which the paper's Web Appendix F shows is calibrated (an FPC ",
-            "induces under-coverage for the super-population ATE). The FPC is ",
-            "ignored.", call. = FALSE)
+    warning("`design` carries finite-population corrections; the FPC is ignored. ",
+            "The variance is the stratified ultimate-cluster linearization ",
+            "variance without a first-stage FPC; see 'Theory and scope' in ?svytmle.",
+            call. = FALSE)
   invisible(TRUE)
 }
 

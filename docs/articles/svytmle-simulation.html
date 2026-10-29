@@ -20,7 +20,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">svytmle</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.3</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -71,11 +71,12 @@
     
     
 <p><code><a href="../reference/svytmle.html">svytmle()</a></code> estimates the population average treatment
-effect (ATE, risk difference) from complex survey data, with a
-design-based (Taylor linearization) variance that treats the first-stage
-sampling unit (PSU) as the independent unit. This vignette walks through
-the estimator on a simulated stratified two-stage survey where the truth
-is known, so you can check the estimate against the known target.</p>
+effect (ATE, risk difference) from complex survey data, with the
+stratified ultimate-cluster linearization variance, which treats
+first-stage sampling units (PSUs) as independent within strata. This
+vignette walks through the estimator on a simulated stratified two-stage
+survey where the truth is known, so you can check the estimate against
+the known target.</p>
 <div class="section level2">
 <h2 id="simulate-a-complex-survey-with-known-truth">Simulate a complex survey with known truth<a class="anchor" aria-label="anchor" href="#simulate-a-complex-survey-with-known-truth"></a>
 </h2>
@@ -123,22 +124,25 @@ primary cross-fitted estimator:</p>
 <ul>
 <li>
 <strong>PSU-level cross-fitting</strong> — folds are whole PSUs
-within strata (balanced within-stratum allocation: fold sizes follow the
-cyclic pattern, the assignment is randomized; with 2 PSUs per stratum
-this becomes leave-one-PSU-per-stratum-out);</li>
+within strata, assigned at random so that a stratum’s fold sizes differ
+by at most one PSU; the requested number of folds is reduced to the
+smallest number of PSUs in any stratum (not below 2), and with 2 PSUs
+per stratum this becomes leave-one-PSU-per-stratum-out;</li>
 <li>
-<strong>unweighted out-of-fold nuisance fits</strong> (valid under
-sampling ignorability), with out-of-fold propensities truncated to
-<code>[0.05, 0.95]</code>;</li>
+<strong>unweighted out-of-fold nuisance fits</strong> by default
+(this assumes sampling is ignorable given the covariates), with
+out-of-fold propensities truncated to <code>[0.05, 0.95]</code> and
+outcome predictions clipped to <code>[0.001, 0.999]</code>;</li>
 <li>
-<strong>survey weights only at the targeting and variance
-steps</strong> — targeting is the <code>tmle</code> engine’s
-arm-specific two-parameter fluctuation (epsilon<sub>0</sub>,
-epsilon<sub>1</sub>) on the clever covariates (H0W, H1W);</li>
+<strong>pooled weighted targeting</strong> — one <code>tmle</code>
+targeting step for all folds, the arm-specific two-parameter fluctuation
+(epsilon<sub>0</sub>, epsilon<sub>1</sub>) on the clever covariates
+(H0W, H1W), with the survey weights as observation weights;</li>
 <li>
-<strong>design-based variance</strong> from the unweighted per-unit
-efficient influence function via <code><a href="https://rdrr.io/pkg/survey/man/surveysummary.html" class="external-link">survey::svymean</a></code>, with a
-t-reference CI on the design degrees of freedom (#PSUs − #strata).</li>
+<strong>ultimate-cluster variance</strong> of the unweighted
+per-unit influence function via <code><a href="https://rdrr.io/pkg/survey/man/surveysummary.html" class="external-link">survey::svymean</a></code> (no
+first-stage finite-population correction), with a Student-t CI on the
+design degrees of freedom (#PSUs − #strata).</li>
 </ul>
 <p>We use a single-learner library here so the vignette builds quickly;
 a typical analysis on real data uses
@@ -235,11 +239,11 @@ confounding of the covariate distribution);</li>
 the SE and uses the wrong reference distribution (df = n − 1 instead of
 the design df);</li>
 <li>with a <em>simple, well-specified</em> library all design-aware arms
-agree — the value of PSU-level cross-fitting appears when the library is
-flexible/adaptive (across a ladder of increasingly flexible libraries,
-single-fit ML can collapse to ~0.2 coverage at the most flexible rung
-while the cross-fitted arm remains valid — if conservative there,
-coverage ≈ 0.99 with SE/SD ≈ 1.4).</li>
+agree — differences between single-fit and cross-fitted arms appear when
+the library is flexible/adaptive (in the simulations of the arXiv
+preprint, Karim 2026, single-fit arms fell to about 0.2 coverage at the
+most flexible library while the cross-fitted arm’s coverage was about
+0.99, with SE/SD ≈ 1.4).</li>
 </ul>
 </div>
 <div class="section level2">

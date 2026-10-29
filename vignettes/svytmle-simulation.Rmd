@@ -12,9 +12,9 @@ knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
 ```
 
 `svytmle()` estimates the population average treatment effect (ATE, risk
-difference) from complex survey data, with a design-based (Taylor
-linearization) variance that treats the first-stage sampling unit (PSU) as
-the independent unit. This vignette walks through the estimator on a
+difference) from complex survey data, with the stratified ultimate-cluster
+linearization variance, which treats first-stage sampling units (PSUs) as
+independent within strata. This vignette walks through the estimator on a
 simulated stratified two-stage survey where the truth is known, so you can
 check the estimate against the known target.
 
@@ -41,18 +41,23 @@ The estimand is the super-population ATE, `pop$truth$psi`.
 Declare the design with `survey::svydesign()` and call `svytmle()`. The
 default `arms = "cf"` is the primary cross-fitted estimator:
 
-* **PSU-level cross-fitting** — folds are whole PSUs within strata
-  (balanced within-stratum allocation: fold sizes follow the cyclic
-  pattern, the assignment is randomized; with 2 PSUs per stratum this
-  becomes leave-one-PSU-per-stratum-out);
-* **unweighted out-of-fold nuisance fits** (valid under sampling
-  ignorability), with out-of-fold propensities truncated to `[0.05, 0.95]`;
-* **survey weights only at the targeting and variance steps** — targeting
-  is the `tmle` engine's arm-specific two-parameter fluctuation
-  (epsilon~0~, epsilon~1~) on the clever covariates (H0W, H1W);
-* **design-based variance** from the unweighted per-unit efficient
-  influence function via `survey::svymean`, with a t-reference CI on the
-  design degrees of freedom (#PSUs − #strata).
+* **PSU-level cross-fitting** — folds are whole PSUs within strata, assigned
+  at random so that a stratum's fold sizes differ by at most one PSU; the
+  requested number of folds is reduced to the smallest number of PSUs in any
+  stratum (not below 2), and with 2 PSUs per stratum this becomes
+  leave-one-PSU-per-stratum-out;
+* **unweighted out-of-fold nuisance fits** by default (this assumes sampling
+  is ignorable given the covariates), with out-of-fold propensities
+  truncated to `[0.05, 0.95]` and outcome predictions clipped to
+  `[0.001, 0.999]`;
+* **pooled weighted targeting** — one `tmle` targeting step for all folds,
+  the arm-specific two-parameter fluctuation (epsilon~0~, epsilon~1~) on the
+  clever covariates (H0W, H1W), with the survey weights as observation
+  weights;
+* **ultimate-cluster variance** of the unweighted per-unit influence
+  function via `survey::svymean` (no first-stage finite-population
+  correction), with a Student-t CI on the design degrees of freedom
+  (#PSUs − #strata).
 
 We use a single-learner library here so the vignette builds quickly; a
 typical analysis on real data uses `c("SL.glm", "SL.earth", "SL.glmnet")`
@@ -94,11 +99,11 @@ Three things to read off this table:
 * ignoring **clustering** (Partially-Aware) understates the SE and uses
   the wrong reference distribution (df = n − 1 instead of the design df);
 * with a *simple, well-specified* library all design-aware arms agree —
-  the value of PSU-level cross-fitting appears when the library is
-  flexible/adaptive (across a ladder of increasingly flexible libraries,
-  single-fit ML can collapse to ~0.2 coverage at the most flexible rung
-  while the cross-fitted arm remains valid — if conservative there,
-  coverage ≈ 0.99 with SE/SD ≈ 1.4).
+  differences between single-fit and cross-fitted arms appear when the
+  library is flexible/adaptive (in the simulations of the arXiv preprint,
+  Karim 2026, single-fit arms fell to about 0.2 coverage at the most
+  flexible library while the cross-fitted arm's coverage was about 0.99,
+  with SE/SD ≈ 1.4).
 
 ## Reproducible results
 

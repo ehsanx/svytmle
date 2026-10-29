@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="index.html">svytmle</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.3</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -43,12 +43,12 @@
 
 <div id="reproducibility--software-environment-svytmle" class="section level1">
 
-<p>The package’s correctness gate is <strong>numerical equivalence with the paper’s as-run pipeline</strong> (see <code>inst/equivalence/</code>):</p>
+<p>The package’s equivalence checks compare it with the <strong>as-run pipeline of the arXiv preprint</strong> Karim (2026), arXiv:2606.30918 (see <code>inst/equivalence/</code>):</p>
 <ul><li>
-<strong>Gate (b)</strong> — on a fixed-seed simulated draw, <code>svytmle(arms = "all")</code> is <strong>bitwise identical</strong> to the reference implementation (<code>survey-tmle2/codes/estimators.R</code>, the engine behind the paper).</li>
+<strong>Gate (b)</strong> — on a fixed-seed simulated draw, <code>svytmle(arms = "all")</code> is <strong>bitwise identical</strong> to the reference implementation (<code>survey-tmle2/codes/estimators.R</code>, the engine behind the preprint).</li>
 <li>
-<strong>Gate (a)</strong> — with seed <code>20260607</code> and the default library <code>SL.glm + SL.earth + SL.glmnet</code>, the package reproduces the paper repository’s locked five-arm NHANES preview (<code>Nhanes/results/local_preview_summary.csv</code>) at its quoted (4-decimal) precision for the primary Fully-Aware-CF row and the three single-fit rows of every example; per-arm full-precision deltas against the locked RDS are reported in the gate output. The CV comparison row is the documented exception (the preview predates the engine’s CV-arm refinement; the pre-fix engine reproduces it bitwise — see <code>inst/equivalence/README.md</code>).</li>
-</ul><p>Both gates were run in the <strong>local</strong> environment below — the same environment that produced the locked NHANES preview — which is what makes bitwise comparison meaningful for gate (b). On other package versions or BLAS builds, SuperLearner/tmle numerics can shift in the trailing digits; the testthat suite detects a version mismatch and falls back to a loose tolerance, but the validation claim is anchored to the environment below.</p>
+<strong>Gate (a)</strong> — with seed <code>20260607</code> and the default library <code>SL.glm + SL.earth + SL.glmnet</code>, the package reproduces the preprint repository’s locked five-arm NHANES preview (<code>Nhanes/results/local_preview_summary.csv</code>) at its quoted (4-decimal) precision for the primary Fully-Aware-CF row and the three single-fit rows of every example; per-arm full-precision deltas against the locked RDS are reported in the gate output. The CV comparison row is the documented exception (the preview predates the engine’s CV-arm refinement; the pre-fix engine reproduces it bitwise — see <code>inst/equivalence/README.md</code>).</li>
+</ul><p>Both gates were run in the <strong>local</strong> environment below — the same environment that produced the locked NHANES preview — which is what makes bitwise comparison meaningful for gate (b). On other package versions or BLAS builds, SuperLearner/tmle numerics can shift in the trailing digits; the testthat suite detects a version mismatch and falls back to a loose tolerance, but the recorded equivalence results refer to the environment below.</p>
 <div class="section level2">
 <h2 id="package-gate-environment-local-also-produced-the-locked-nhanes-preview">Package-gate environment (local; also produced the locked NHANES preview)<a class="anchor" aria-label="anchor" href="#package-gate-environment-local-also-produced-the-locked-nhanes-preview"></a></h2>
 <p><code>R version 4.5.1 (2025-06-13 ucrt)</code></p>
@@ -70,7 +70,7 @@
 <td>1.22.6</td>
 </tr></tbody></table></div>
 <div class="section level2">
-<h2 id="cluster-environment-as-run--the-papers-simulation-study--nhanes-misensitivity-runs">Cluster environment (as run — the paper’s simulation study + NHANES MI/sensitivity runs)<a class="anchor" aria-label="anchor" href="#cluster-environment-as-run--the-papers-simulation-study--nhanes-misensitivity-runs"></a></h2>
+<h2 id="cluster-environment-as-run--the-preprints-simulation-study--nhanes-misensitivity-runs">Cluster environment (as run — the preprint’s simulation study + NHANES MI/sensitivity runs)<a class="anchor" aria-label="anchor" href="#cluster-environment-as-run--the-preprints-simulation-study--nhanes-misensitivity-runs"></a></h2>
 <p><code>R version 4.4.0 (2024-04-24)</code></p>
 <table class="table"><thead><tr><th>Package</th>
 <th>Version</th>
@@ -90,7 +90,7 @@
 <td>5.0</td>
 </tr><tr><td>ranger</td>
 <td>0.18.0</td>
-</tr></tbody></table><p>(The cluster matrix is recorded in the paper code repository’s <code>SESSIONINFO.md</code> — <a href="https://github.com/ehsanx/Survey-TMLE-codes" class="external-link uri">https://github.com/ehsanx/Survey-TMLE-codes</a> — and in the per-run manifests of the private reproducibility archive.)</p>
+</tr></tbody></table><p>(The cluster matrix is recorded in the preprint code repository’s <code>SESSIONINFO.md</code> — <a href="https://github.com/ehsanx/Survey-TMLE-codes" class="external-link uri">https://github.com/ehsanx/Survey-TMLE-codes</a> — and in the per-run manifests of the private reproducibility archive.)</p>
 </div>
 </div>
 

@@ -16,6 +16,10 @@ reference:
       - svytmle
       - svytmle_mi
       - svyaipw
+  - title: "Learners"
+    desc: "Survey-weighted MARS wrapper for `nuisance_weights = \"survey\"`."
+    contents:
+      - SL.earth.w
   - title: "Relative effects"
     desc: "Risk ratio, odds ratio, and the delta-method engine."
     contents:
@@ -23,7 +27,7 @@ reference:
       - riskratio.svytmle_mi
       - delta_rr_or
   - title: "Benchmarks"
-    desc: "Variance-method and compute benchmarks (Web Tables S35-S36)."
+    desc: "Variance-method and compute benchmarks."
     contents:
       - variance_methods
       - benchmark_compute
@@ -34,7 +38,7 @@ reference:
       - deff
       - svytmle_broom
   - title: "Simulation data-generating process"
-    desc: "The paper's stratified two-stage DGP with known truth."
+    desc: "The arXiv preprint's stratified two-stage DGP with known truth."
     contents:
       - make_population
       - draw_sample

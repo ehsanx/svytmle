@@ -139,24 +139,39 @@ aipw_arms <- function(obs, learners = "SL.glm", g_floor = 0.05, V_cf = 5L,
 #' A first-class, literature-standard *comparator* to [svytmle()]: survey-weighted
 #' augmented inverse-probability weighting (AIPW / one-step DML) for the
 #' population average treatment effect, with the same single-fit-vs-cross-fit
-#' nuisance axis and the same design-based (Equation-8) variance as the
-#' [svytmle()] arms, plus a survey JKn replicate SE. AIPW is **not** the
+#' nuisance axis and the same stratified ultimate-cluster linearization variance
+#' as the [svytmle()] arms, plus a survey JKn replicate SE. AIPW is **not** the
 #' recommended estimator; use it to check that the TMLE findings are not
 #' method-specific.
 #'
-#' The reported `se` (and hence the CI) is the Equation-8 design linearization SE
-#' (`se_lin`), apples-to-apples with [svytmle()]; the JKn replicate SE is kept in
-#' `se_jkn`. The interface mirrors [svytmle()] (a full [survey::svydesign()],
-#' domains via `subset`).
+#' The point estimate is the survey-weighted (Hajek) mean of the augmented
+#' score. AIPW-CF uses the same whole-PSU folds, propensity truncation and
+#' outcome clipping as [svytmle()]. The reported `se` (and hence the Student-t
+#' CI) is the ultimate-cluster linearization SE (`se_lin`), apples-to-apples
+#' with [svytmle()]; the JKn replicate SE is kept in `se_jkn`. The interface
+#' mirrors [svytmle()] (a full [survey::svydesign()], domains via `subset`);
+#' see its Details for the settings covered by available theory.
 #'
 #' @inheritParams svytmle
+#' @param design a linearization survey design from [survey::svydesign()] (the
+#'   FULL design -- select analytic domains with `subset`, do not pass a
+#'   `subset()`-ed design). Replicate-weight designs
+#'   ([survey::svrepdesign()]), PPS-without-replacement designs and
+#'   calibrated/post-stratified designs are rejected. `svyaipw()` has no
+#'   `variance` argument: `se` is always the ultimate-cluster linearization SE,
+#'   with the JKn replicate SE reported alongside in `se_jkn`.
 #' @param arms which protocols to return: a subset of `c("sf", "cf")` (default
 #'   both; `"sf"` = single-fit, `"cf"` = cross-fit).
 #' @param family currently `"binomial"` only (binary outcome); a continuous
 #'   AIPW branch is not yet implemented.
+#' @param cf_folds requested number of cross-fitting folds for AIPW-CF
+#'   (default 5), reduced as in [svytmle()]: to the smallest number of analysed
+#'   PSUs in any stratum, but not below 2.
+#' @param g_bound truncation bound for the propensity predictions of both
+#'   protocols (default 0.05, i.e. truncation to `[0.05, 0.95]`).
 #' @param nuisance_weights `"unweighted"` (default) or `"survey"` for the AIPW-CF
 #'   out-of-fold nuisance fits; see [svytmle()]. The AIPW-SF single fit is always
-#'   weighted (weights normalised to mean 1), as before.
+#'   weighted (weights normalised to mean 1).
 #'
 #' @return An object of class `c("svyaipw", "svytmle")`: `results` has one row
 #'   per protocol (`method`, `b`, `se` = `se_lin`, `se_jkn`, `df`, `lcl`, `ucl`).

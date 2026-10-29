@@ -19,7 +19,7 @@ removes."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">svytmle</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.3</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -79,7 +79,8 @@ removes.</p>
 <span>  inner_cv_folds <span class="op">=</span> <span class="fl">5L</span>,</span>
 <span>  g_bound <span class="op">=</span> <span class="fl">0.05</span>,</span>
 <span>  level <span class="op">=</span> <span class="fl">0.95</span>,</span>
-<span>  seed <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  seed <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  nuisance_weights <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"unweighted"</span>, <span class="st">"survey"</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -92,7 +93,7 @@ removes.</p>
 (length <code>M &gt;= 2</code>), each built from a completed data set with the same design.</p></dd>
 
 
-<dt id="arg-outcome-treatment-covariates-learners-subset-arms-family-cf-folds-inner-cv-folds-g-bound-level">outcome, treatment, covariates, learners, subset, arms, family, cf_folds, inner_cv_folds, g_bound, level<a class="anchor" aria-label="anchor" href="#arg-outcome-treatment-covariates-learners-subset-arms-family-cf-folds-inner-cv-folds-g-bound-level"></a></dt>
+<dt id="arg-outcome-treatment-covariates-learners-subset-arms-family-cf-folds-inner-cv-folds-g-bound-level-nuisance-weights">outcome, treatment, covariates, learners, subset, arms, family, cf_folds, inner_cv_folds, g_bound, level, nuisance_weights<a class="anchor" aria-label="anchor" href="#arg-outcome-treatment-covariates-learners-subset-arms-family-cf-folds-inner-cv-folds-g-bound-level-nuisance-weights"></a></dt>
 <dd><p>passed through to <code><a href="svytmle.html">svytmle()</a></code> for each imputation (see <code><a href="svytmle.html">svytmle()</a></code>).</p></dd>
 
 

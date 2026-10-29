@@ -6,11 +6,13 @@
 \title{svytmle: survey-weighted cross-fitted TMLE with design-based variance}
 \description{
 Cross-fitted, survey-weighted targeted maximum likelihood estimation of
-the population average treatment effect from complex survey data, with a
-design-based (Taylor-series linearization) variance treating the
-first-stage sampling unit (PSU) as the independent unit. See \code{\link[=svytmle]{svytmle()}}
-for the estimator and \code{vignette(package = "svytmle")} for the NHANES and
-simulation tutorials.
+the population average treatment effect from complex survey data, with
+folds of whole first-stage sampling units (PSUs) within strata and the
+stratified ultimate-cluster linearization variance (no first-stage
+finite-population correction). See \code{\link[=svytmle]{svytmle()}} for the estimator, its
+implementation choices and the settings covered by available theory,
+\code{vignette(package = "svytmle")} for the NHANES and simulation tutorials,
+and \code{citation("svytmle")} for references.
 }
 \details{
 Not to be confused with the \code{survtmle} package (TMLE for \emph{survival}

@@ -55,30 +55,27 @@ knitr::kable(prev[prev$example == "E4", -(1:2)], row.names = FALSE,
              caption = "E4, five arms (single-imputation).")
 ```
 
-The Fully-Aware-CV arm fits its nuisances unweighted on the real-data
-domain, like the primary arm. E4 stays null in every arm.
+The table is the single-imputation preview shipped with the package. The
+Fully-Aware-CV arm fits its nuisances unweighted on this real-data domain,
+like the primary arm.
 
 **Reading it:** null in every arm — the re-specified adjustment set does not
-support an association in these data. The cross-fitted and
-internal-CV arms give smaller point estimates (about 0.014 and 0.016)
-than the single-fit arms (about 0.027–0.030), a pattern consistent with
-single-fit flexible learners absorbing a little of the rare-exposure
-noise. The 0.05 lower truncation bound binds here as it does
-in E2 and E3 — but E4 is where the floor matters most: the rare exposure
-drives the *single-fit* propensity minimum to about 0.003, and the
-truncated out-of-fold range (visible in `summary(fit)`) is the honest
-summary of how much the reported estimate leans on the truncation choice
-— exactly the situation where you should report the propensity range
-alongside the estimate.
+support an association in these data. The cross-fitted and internal-CV
+arms give smaller point estimates (about 0.015) than the single-fit arms
+(about 0.028–0.030). The exposure is rare, so the 0.05 propensity floor
+matters here: in the arXiv preprint's analysis the single-fit propensities
+reach about 0.003, and about 21% of the weighted exposed mass lies below
+the floor (3–4% in E2 and E3), so the primary estimate is read as an
+overlap-restricted ATE. `summary(fit)` reports the fitted and out-of-fold
+propensity ranges; report them alongside the estimate.
 
 ## Caveats
 
-* Single-imputation numbers; a multiply-imputed version (m = 40) agrees
-  (primary cross-fitted estimate about 0.013, null). E4 has the highest
-  covariate missingness (~29% incomplete), which motivates the larger
-  m = 40 here.
+* Single-imputation preview numbers. In the arXiv preprint's headline
+  analysis (Karim, 2026, v2, Table 3; m = 40 imputations) the primary
+  cross-fitted estimate is 0.014 (−0.033 to 0.061), also null. E4 has the
+  highest covariate missingness (~29% incomplete).
 * BMI here is *measured at interview*, a proxy for pre-pregnancy
-  adiposity that may be partly a mediator; an omit-BMI sensitivity
-  analysis leaves the primary estimate null.
+  adiposity that may be partly a mediator; the preprint reports E4 as
+  stable across its alternative adjustment sets (its Table 4).
 * Illustration of the estimator, not a substantive epidemiologic claim.
-  These estimates match the analysis reported in Karim (2026).

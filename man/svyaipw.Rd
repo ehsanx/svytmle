@@ -20,13 +20,13 @@ svyaipw(
 )
 }
 \arguments{
-\item{design}{a survey design object from \code{\link[survey:svydesign]{survey::svydesign()}} (the FULL
-design -- select analytic domains with \code{subset}, do not pass a
-\code{subset()}-ed design). PPS and calibrated/post-stratified designs are
-rejected. A replicate-weight design (\code{\link[survey:svrepdesign]{survey::svrepdesign()}}) is accepted
-and forces \code{variance = "replicate"}; because it carries no PSU/strata, its
-cross-fitting falls back to observation-level (i.i.d.) folds, and the
-numerical equivalence with the published analysis (PSU-level) does not apply.}
+\item{design}{a linearization survey design from \code{\link[survey:svydesign]{survey::svydesign()}} (the
+FULL design -- select analytic domains with \code{subset}, do not pass a
+\code{subset()}-ed design). Replicate-weight designs
+(\code{\link[survey:svrepdesign]{survey::svrepdesign()}}), PPS-without-replacement designs and
+calibrated/post-stratified designs are rejected. \code{svyaipw()} has no
+\code{variance} argument: \code{se} is always the ultimate-cluster linearization SE,
+with the JKn replicate SE reported alongside in \code{se_jkn}.}
 
 \item{outcome}{name of the binary (0/1) outcome column in the design's
 variables.}
@@ -51,12 +51,12 @@ both; \code{"sf"} = single-fit, \code{"cf"} = cross-fit).}
 \item{family}{currently \code{"binomial"} only (binary outcome); a continuous
 AIPW branch is not yet implemented.}
 
-\item{cf_folds}{target number of cross-fitting folds \code{V} (default 5;
-reduced to the minimum PSUs-per-stratum, never below 2).}
+\item{cf_folds}{requested number of cross-fitting folds for AIPW-CF
+(default 5), reduced as in \code{\link[=svytmle]{svytmle()}}: to the smallest number of analysed
+PSUs in any stratum, but not below 2.}
 
-\item{g_bound}{truncation bound for the propensity predictions supplied
-to targeting by the \code{"cf"} (out-of-fold) and \code{"cv"} (full-sample) arms
-(default 0.05, i.e. truncation to \verb{[0.05, 0.95]}).}
+\item{g_bound}{truncation bound for the propensity predictions of both
+protocols (default 0.05, i.e. truncation to \verb{[0.05, 0.95]}).}
 
 \item{level}{confidence level (default 0.95) for the t reference (design
 df). \code{confint()} can re-level a fitted object without refitting (the df
@@ -64,7 +64,7 @@ does not depend on the level).}
 
 \item{nuisance_weights}{\code{"unweighted"} (default) or \code{"survey"} for the AIPW-CF
 out-of-fold nuisance fits; see \code{\link[=svytmle]{svytmle()}}. The AIPW-SF single fit is always
-weighted (weights normalised to mean 1), as before.}
+weighted (weights normalised to mean 1).}
 }
 \value{
 An object of class \code{c("svyaipw", "svytmle")}: \code{results} has one row
@@ -76,16 +76,19 @@ the cross-fit row (\code{AIPW-CF}) is treated as primary.
 A first-class, literature-standard \emph{comparator} to \code{\link[=svytmle]{svytmle()}}: survey-weighted
 augmented inverse-probability weighting (AIPW / one-step DML) for the
 population average treatment effect, with the same single-fit-vs-cross-fit
-nuisance axis and the same design-based (Equation-8) variance as the
-\code{\link[=svytmle]{svytmle()}} arms, plus a survey JKn replicate SE. AIPW is \strong{not} the
+nuisance axis and the same stratified ultimate-cluster linearization variance
+as the \code{\link[=svytmle]{svytmle()}} arms, plus a survey JKn replicate SE. AIPW is \strong{not} the
 recommended estimator; use it to check that the TMLE findings are not
 method-specific.
 }
 \details{
-The reported \code{se} (and hence the CI) is the Equation-8 design linearization SE
-(\code{se_lin}), apples-to-apples with \code{\link[=svytmle]{svytmle()}}; the JKn replicate SE is kept in
-\code{se_jkn}. The interface mirrors \code{\link[=svytmle]{svytmle()}} (a full \code{\link[survey:svydesign]{survey::svydesign()}},
-domains via \code{subset}).
+The point estimate is the survey-weighted (Hajek) mean of the augmented
+score. AIPW-CF uses the same whole-PSU folds, propensity truncation and
+outcome clipping as \code{\link[=svytmle]{svytmle()}}. The reported \code{se} (and hence the Student-t
+CI) is the ultimate-cluster linearization SE (\code{se_lin}), apples-to-apples
+with \code{\link[=svytmle]{svytmle()}}; the JKn replicate SE is kept in \code{se_jkn}. The interface
+mirrors \code{\link[=svytmle]{svytmle()}} (a full \code{\link[survey:svydesign]{survey::svydesign()}}, domains via \code{subset});
+see its Details for the settings covered by available theory.
 }
 \examples{
 \donttest{

@@ -62,9 +62,8 @@ route that propagates nuisance-estimation uncertainty, and far more
 expensive).
 }
 \details{
-On a real survey the design-based linearization standard error typically
-agrees with the replicate methods to within Monte Carlo error, at a tiny
-fraction of the full-refit bootstrap's cost.
+Comparing the methods shows how sensitive a fit's standard error is to the
+choice of variance method; it does not by itself show which is accurate.
 }
 \examples{
 \donttest{

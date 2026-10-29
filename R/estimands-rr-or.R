@@ -39,11 +39,12 @@
 #' the survey-weighted cross-fitted TMLE engine (exposed in \code{diagnostics$arms})
 #' into design-based delta-method Wald intervals for the risk ratio (RR), odds
 #' ratio (OR), or, for a bounded continuous outcome, the ratio of means. The
-#' per-arm influence functions give a joint design central limit theorem for
-#' \eqn{(\hat\psi_1, \hat\psi_0)}; any smooth contrast is then asymptotically
-#' normal with design variance \eqn{\nabla\kappa^\top \widehat\Sigma_w \nabla\kappa},
-#' where \eqn{\widehat\Sigma_w} is the Equation-(8) design covariance read as a
-#' bilinear form (see the package's Web Appendix corollary).
+#' interval treats \eqn{(\hat\psi_1, \hat\psi_0)} as jointly asymptotically
+#' normal with design covariance \eqn{\widehat\Sigma_w}, the ultimate-cluster
+#' covariance of the per-arm influence functions; a smooth contrast
+#' \eqn{\kappa} then has delta-method variance
+#' \eqn{\nabla\kappa^\top \widehat\Sigma_w \nabla\kappa}. The interval is
+#' only as reliable as that joint normal approximation.
 #'
 #' @param psi1,psi0 per-arm targeted means \eqn{\hat\psi_1, \hat\psi_0}.
 #' @param eif1,eif0 per-unit per-arm influence functions \eqn{D_1, D_0}.

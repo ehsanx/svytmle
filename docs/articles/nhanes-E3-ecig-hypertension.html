@@ -20,7 +20,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">svytmle</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.3</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -158,38 +158,40 @@ pipeline (<a href="https://github.com/ehsanx/Survey-TMLE-codes" class="external-
 </tr>
 </tbody>
 </table>
-<p>The Fully-Aware-CV arm fits its nuisances unweighted on the real-data
-domain, like the primary arm. Computed that way the CV row gives 0.041
-with an interval whose lower limit sits marginally above zero (≈ 0.0004,
-vs an earlier preview’s −0.0013) — a reminder of how fragile borderline
-significance is at df = 30. The primary cross-fitted arm remains null
-either way.</p>
-<p><strong>Reading it:</strong> this is the example where the analysis
-<em>changes qualitatively</em> with the design. The unweighted Non-Aware
-arm reports a risk difference of 0.069 with an interval clearly
-excluding zero. Every design-aware arm is null. The change happens at
-the <strong>weighting</strong> step: the Partially-Aware arm — weighted
-but with no clustering adjustment, and no cross-fitting — already moves
-the point estimate to 0.031. Clustering then widens the interval
-honestly (df = 30), and the primary cross-fitted arm agrees (0.038, CI
-−0.003 to 0.078). The design-aware analyses do not support an
-association that the convenience-sample-style analysis would have
-reported.</p>
+<p>The table is the single-imputation preview shipped with the package.
+The Fully-Aware-CV arm fits its nuisances unweighted on this real-data
+domain, like the primary arm.</p>
+<p><strong>Reading it:</strong> the design changes what this analysis
+would report. The unweighted Non-Aware arm gives a risk difference of
+0.073 with an interval well clear of zero (0.043 to 0.103). Weighting
+roughly halves the estimate: the Partially-Aware arm (weighted, with no
+clustering adjustment or cross-fitting) gives 0.035 (−0.025 to 0.095),
+and the single-fit Fully-Aware arm gives the same estimate with a
+clustered design SE (−0.018 to 0.089). The CF and internal-CV estimates
+are slightly larger, and in this preview their intervals only just
+exclude zero: Fully-Aware-CF 0.042 (0.002 to 0.083) and Fully-Aware-CV
+0.041 (0.0004 to 0.081). In the arXiv preprint’s headline
+multiple-imputation analysis (Karim, 2026, v2, Table 3; m = 40) every
+design-aware interval covers zero, with Fully-Aware-CF at 0.032 (−0.010
+to 0.074). With 30 design df the design-aware result sits on the
+significance boundary; what is stable is that weighting roughly halves
+the unweighted estimate.</p>
 </div>
 <div class="section level2">
 <h2 id="caveats">Caveats<a class="anchor" aria-label="anchor" href="#caveats"></a>
 </h2>
 <ul>
-<li>Single-imputation numbers; a multiply-imputed version (m = 40)
-carries the same conclusion (primary cross-fitted estimate 0.033,
-null).</li>
+<li>Single-imputation preview numbers; the multiple-imputation results
+quoted above are the preprint’s. The preprint also reports that its E3
+result is robust to dropping diabetes but becomes borderline significant
+when BMI is dropped (its Table 4).</li>
 <li>The exposure contrast is <strong>ever</strong>-vaped vs never; a
 current-use (past-30-day) contrast is a natural sensitivity analysis but
 is not part of the reported results.</li>
 <li>With df = 30, t-quantiles matter (the 97.5% t quantile is 2.04, not
 1.96); <code><a href="../reference/svytmle.html">svytmle()</a></code> does this automatically.</li>
 <li>Illustration of the estimator, not a substantive epidemiologic
-claim. These estimates match the analysis reported in Karim (2026).</li>
+claim.</li>
 </ul>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

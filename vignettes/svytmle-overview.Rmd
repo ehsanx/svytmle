@@ -17,7 +17,9 @@ small simulated survey so it runs in seconds. The primary estimator is
 `svytmle(arms = "cf")` (binary risk difference); the remaining pieces —
 relative effects, continuous outcomes, multiple imputation, the AIPW
 comparator, and replicate-weight variances — are additive extensions. The real
-NHANES workflow is shown (not run) at the end.
+NHANES workflow is shown (not run) at the end. Which of these settings have
+established theoretical results is summarized under *Theory and scope* in
+`?svytmle`.
 
 ```{r setup}
 library(svytmle)
@@ -30,9 +32,11 @@ LIB <- "SL.glm"   # single learner, for a fast vignette
 
 ## 1. The primary estimator and the design-awareness arms
 
-`arms = "cf"` is the primary cross-fitted, survey-weighted TMLE: PSU-level
-cross-fitting, unweighted out-of-fold nuisances, weighted targeting, and a
-design-based (Taylor linearization) SE on a *t* reference with the design df.
+`arms = "cf"` is the primary cross-fitted, survey-weighted TMLE: whole-PSU
+folds within strata, unweighted out-of-fold nuisances (by default), one pooled
+weighted targeting step, and the stratified ultimate-cluster linearization SE
+(no first-stage finite-population correction) on a Student-*t* reference with
+the design df.
 
 ```{r cf}
 set.seed(1)
@@ -67,8 +71,7 @@ oddsratio(fit2)
 ## 3. A continuous outcome
 
 `family = "gaussian"` targets the mean difference for a bounded continuous
-outcome (an opt-in, unvalidated branch); `riskratio()` then returns the ratio
-of means.
+outcome (an opt-in branch); `riskratio()` then returns the ratio of means.
 
 ```{r gaussian}
 obs$Ycont <- pmin(pmax(0.3 * obs$Y + 0.1 * obs$L1 + 0.5, 0), 1)
@@ -100,7 +103,7 @@ mi
 
 `svyaipw()` is an independent (non-TMLE) check that the findings are not
 TMLE-specific: survey-weighted AIPW, single-fit and cross-fit, with the
-Equation-8 SE (CI basis) and a JKn replicate SE.
+ultimate-cluster linearization SE (CI basis) and a JKn replicate SE.
 
 ```{r aipw}
 set.seed(1)

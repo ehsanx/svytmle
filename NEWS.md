@@ -1,3 +1,47 @@
+# svytmle 0.1.3
+
+* **Scope, documentation and citations corrected; numerical behaviour is
+  unchanged.** Defaults, clipping constants, dependencies and interfaces are
+  those of 0.1.2. The only R code changes reword five diagnostic messages:
+  the FPC warning now says only that a supplied FPC is ignored; the PPS and
+  calibration errors no longer cite a paper section; the replicate-design
+  error says that only `svytmle(..., variance = "replicate")` accepts
+  replicate-weight designs and that `svyaipw()` needs a linearization
+  design; and the minimum-covariate error no longer refers to a paper's
+  analyses.
+* **Scope.** The package description no longer says that PSU-level
+  cross-fitting makes inference valid under any stratified, multistage or
+  unequal-probability design. `?svytmle` now separates what is implemented
+  from what is established. Results are available for the cross-fitted AIPW
+  and pooled-targeting TMLE estimators under first-stage stratified simple
+  random sampling of PSUs without replacement, exactly balanced folds and
+  stated model and nuisance-rate conditions (Karim, 2026, arXiv:2610.36402).
+  The package's automatic folds are only approximately balanced in general,
+  and that paper's simulations used an independent implementation.
+* **Implementation described as it is:** whole-PSU folds within strata, the
+  automatic reduction of the fold count, within-stratum fold balance,
+  default unweighted versus opt-in survey-weighted nuisance fits, truncation
+  and clipping bounds, pooled targeting, the stratified ultimate-cluster
+  variance without a first-stage finite-population correction, and Student-t
+  intervals.
+* **Citations.** The accompanying paper is cited as the arXiv preprint
+  arXiv:2606.30918, not as a submitted manuscript, and references to a
+  "published" or "validated" analysis now describe the equivalence checks
+  against the preprint's reference implementation. `citation("svytmle")` also
+  lists the package itself with its version. The separate methods paper is
+  cited as arXiv:2610.36402.
+* **NHANES vignettes** now quote the shipped single-imputation preview table
+  (`inst/extdata/nhanes_five_arm_preview.csv`, unchanged) and attribute
+  multiple-imputation results to the preprint. In E3 the preview's
+  cross-fitted intervals just exclude zero, while the preprint's
+  multiple-imputation intervals cover it; the vignette previously described
+  every design-aware arm as null.
+* **`svyaipw()` help** no longer inherits `svytmle()` text on replicate-weight
+  designs, `variance = "replicate"` or targeting: it rejects replicate-weight
+  designs and always reports the linearization SE.
+* The application in the methods paper used svytmle 0.1.2 (commit
+  `5534234`); its results remain tied to that build.
+
 # svytmle 0.1.2
 
 * **New opt-in `nuisance_weights = c("unweighted", "survey")`** for `svytmle()`,

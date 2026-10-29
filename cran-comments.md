@@ -6,9 +6,9 @@ This is a new submission of **svytmle** (version 0.1.0).
 
 The package provides a survey-weighted, cross-fitted Targeted Maximum Likelihood
 Estimator of the population average treatment effect with a design-based
-(Taylor-series linearization) variance, accompanying Karim (2026), "Cross-Fitted
-Survey-Weighted TMLE with Design-Based Variance for Causal Machine Learning"
-(submitted).
+(Taylor-series linearization) variance, accompanying the preprint Karim (2026),
+"Cross-Fitted Survey-Weighted TMLE with Design-Based Variance for Causal Machine
+Learning", arXiv:2606.30918.
 
 ## R CMD check results
 

@@ -61,11 +61,12 @@ contribute correctly.
 
 ## Results
 
-The table below shows the five design-awareness arms. The Fully-Aware-CV
-arm is computed with its nuisances fit unweighted on the real-data domain,
-like the primary arm; this leaves the CV row only trivially different from
-an earlier preview (≤ 0.0002; the conclusion is unchanged). Risk
-differences, design-based 95% t CIs.
+The table below is the single-imputation preview shipped with the package
+(`inst/extdata/nhanes_five_arm_preview.csv`): risk differences with 95% t
+intervals for the five design-awareness arms. Non-Aware uses an i.i.d.
+standard error and Partially-Aware a weighted one that ignores clustering.
+The Fully-Aware-CV arm fits its nuisances unweighted on this real-data
+domain, like the primary arm.
 
 ```{r, echo = FALSE}
 knitr::kable(prev[prev$example == "E1", -(1:2)], row.names = FALSE,
@@ -73,19 +74,22 @@ knitr::kable(prev[prev$example == "E1", -(1:2)], row.names = FALSE,
 ```
 
 **Reading it:** E1 is the stable example — all five arms estimate a risk
-difference of about +0.035 to +0.036 with intervals excluding zero. With
-ample overlap (the fitted propensities stay well inside the unit
-interval) and a strong, simple signal, weighting, clustering, and
-cross-fitting all leave the conclusion unchanged; the design-aware arms
-mainly widen the interval honestly (df = 94 instead of 30,982).
+difference of about +0.035 with intervals excluding zero. With ample
+overlap (the preprint reports minimum fitted propensities of about 0.13)
+and a strong, simple signal, weighting, clustering and cross-fitting leave
+the conclusion unchanged. The design-aware intervals are wider than the
+Non-Aware one (SE about 0.008 vs 0.006), and the arms with a clustered
+design SE use df = 94 instead of 30,982.
 
 ## Caveats
 
-* These are **single-imputation** numbers. A multiply-imputed headline
-  (m = 40, Rubin's rules) agrees closely (differences ≤ 0.005) and changes
-  no conclusion; `svytmle_mi()` runs the MI version.
-* A sensitivity analysis omitting the PHQ-9 covariate (in case depression
-  is partly a mediator) leaves the estimate significant (0.036 → 0.040).
+* These are **single-imputation** preview numbers. The arXiv preprint
+  (Karim, 2026, v2, Table 3) reports the headline analysis pooled over
+  m = 40 imputations by Rubin's rules; there the primary cross-fitted
+  estimate is 0.036 (0.020 to 0.051), with the same conclusion.
+  `svytmle_mi()` runs this kind of analysis.
+* PHQ-9 could be partly a mediator, so omitting it is a natural
+  sensitivity analysis; the preprint reports E1 as stable across its
+  alternative adjustment sets (its Table 4).
 * This is an *illustration* of the estimator on a plausible adjustment
-  set, not a substantive epidemiologic claim. These estimates match the
-  analysis reported in Karim (2026).
+  set, not a substantive epidemiologic claim.

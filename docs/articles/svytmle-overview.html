@@ -20,7 +20,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">svytmle</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.3</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -76,7 +76,9 @@ seconds. The primary estimator is <code>svytmle(arms = "cf")</code>
 (binary risk difference); the remaining pieces — relative effects,
 continuous outcomes, multiple imputation, the AIPW comparator, and
 replicate-weight variances — are additive extensions. The real NHANES
-workflow is shown (not run) at the end.</p>
+workflow is shown (not run) at the end. Which of these settings have
+established theoretical results is summarized under <em>Theory and
+scope</em> in <code><a href="../reference/svytmle.html">?svytmle</a></code>.</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/ehsanx/svytmle" class="external-link">svytmle</a></span><span class="op">)</span></span>
 <span><span class="co">#&gt; Loading required package: SuperLearner</span></span>
@@ -97,9 +99,10 @@ workflow is shown (not run) at the end.</p>
 <h2 id="the-primary-estimator-and-the-design-awareness-arms">1. The primary estimator and the design-awareness arms<a class="anchor" aria-label="anchor" href="#the-primary-estimator-and-the-design-awareness-arms"></a>
 </h2>
 <p><code>arms = "cf"</code> is the primary cross-fitted, survey-weighted
-TMLE: PSU-level cross-fitting, unweighted out-of-fold nuisances,
-weighted targeting, and a design-based (Taylor linearization) SE on a
-<em>t</em> reference with the design df.</p>
+TMLE: whole-PSU folds within strata, unweighted out-of-fold nuisances
+(by default), one pooled weighted targeting step, and the stratified
+ultimate-cluster linearization SE (no first-stage finite-population
+correction) on a Student-<em>t</em> reference with the design df.</p>
 <div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">1</span><span class="op">)</span></span>
 <span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/svytmle.html">svytmle</a></span><span class="op">(</span><span class="va">des</span>, outcome <span class="op">=</span> <span class="st">"Y"</span>, treatment <span class="op">=</span> <span class="st">"A"</span>,</span>
@@ -168,8 +171,8 @@ so they are stored):</p>
 <h2 id="a-continuous-outcome">3. A continuous outcome<a class="anchor" aria-label="anchor" href="#a-continuous-outcome"></a>
 </h2>
 <p><code>family = "gaussian"</code> targets the mean difference for a
-bounded continuous outcome (an opt-in, unvalidated branch);
-<code><a href="../reference/riskratio.html">riskratio()</a></code> then returns the ratio of means.</p>
+bounded continuous outcome (an opt-in branch); <code><a href="../reference/riskratio.html">riskratio()</a></code>
+then returns the ratio of means.</p>
 <div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">obs</span><span class="op">$</span><span class="va">Ycont</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/Extremes.html" class="external-link">pmin</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/Extremes.html" class="external-link">pmax</a></span><span class="op">(</span><span class="fl">0.3</span> <span class="op">*</span> <span class="va">obs</span><span class="op">$</span><span class="va">Y</span> <span class="op">+</span> <span class="fl">0.1</span> <span class="op">*</span> <span class="va">obs</span><span class="op">$</span><span class="va">L1</span> <span class="op">+</span> <span class="fl">0.5</span>, <span class="fl">0</span><span class="op">)</span>, <span class="fl">1</span><span class="op">)</span></span>
 <span><span class="va">desc</span> <span class="op">&lt;-</span> <span class="fu">survey</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/survey/man/svydesign.html" class="external-link">svydesign</a></span><span class="op">(</span>ids <span class="op">=</span> <span class="op">~</span><span class="va">cluster</span>, strata <span class="op">=</span> <span class="op">~</span><span class="va">strata</span>, weights <span class="op">=</span> <span class="op">~</span><span class="va">weight</span>,</span>
@@ -209,7 +212,8 @@ here we stand in with a few resampled designs.</p>
 </h2>
 <p><code><a href="../reference/svyaipw.html">svyaipw()</a></code> is an independent (non-TMLE) check that the
 findings are not TMLE-specific: survey-weighted AIPW, single-fit and
-cross-fit, with the Equation-8 SE (CI basis) and a JKn replicate SE.</p>
+cross-fit, with the ultimate-cluster linearization SE (CI basis) and a
+JKn replicate SE.</p>
 <div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">1</span><span class="op">)</span></span>
 <span><span class="va">ai</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/svyaipw.html">svyaipw</a></span><span class="op">(</span><span class="va">des</span>, <span class="st">"Y"</span>, <span class="st">"A"</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"L1"</span>, <span class="st">"L2"</span>, <span class="st">"L3"</span>, <span class="st">"L4"</span><span class="op">)</span>, learners <span class="op">=</span> <span class="va">LIB</span><span class="op">)</span></span>
