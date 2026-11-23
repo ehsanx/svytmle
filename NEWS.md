@@ -1,3 +1,100 @@
+# svytmle 0.1.3.9000 (development, branch `contract-alignment`; not a release)
+
+Alignment with a draft theory for designs that draw one PSU per stratum (the
+public NHANES files, with two pseudo-PSUs in every variance stratum). Every
+addition is an explicit option whose default is the behaviour of 0.1.3.
+
+* **Existing calls compute what they computed in 0.1.3.** For calls that use
+  only the arguments of 0.1.3, the estimates, standard errors, degrees of
+  freedom, intervals, `results`, `diagnostics`, the fold of every PSU and the
+  state of the random-number generator after the call are identical, bit for
+  bit, under the dependency versions of the fixture (tmle 2.1.1, SuperLearner
+  2.0.29, survey 4.4.8, surveyCV 0.2.0, glmnet 4.1.10, gam 1.22.6, earth
+  5.3.4; R 4.5.1).
+  * **How it is checked.** `tests/testthat/fixtures/ref_v013_contract.rds`
+    was recorded from a build of tag `v0.1.3` and holds 16 calls:
+    `svytmle()` with every arm, on a domain, with nested PSU ids, with a
+    three-PSU stratum, in both nuisance modes, with a continuous outcome and
+    with replicate variance; `svyaipw()`; `svytmle_mi()`; and two calls in
+    which `tmle()` itself consumes random numbers. `test-contract-compat.R`
+    replays them. The generator script is beside the fixture.
+  * **The silent reduction of `cf_folds` is kept**, and no warning was added
+    to any existing call.
+  * **One engine.** The out-of-fold fits of the cross-fitted TMLE arm and of
+    AIPW-CF are computed by one function (`.cf_oof()`), in the order of calls
+    the two loops had.
+* **New arguments of `svytmle()`**, all after the arguments of 0.1.3:
+  * `fold_rule = c("psu_within_strata", "whole_strata")`. The first is the
+    rule of every earlier version. The second permutes the fold labels over
+    the strata, so the PSUs of a stratum are never divided between training
+    and held-out data (rule (W) of the draft; five folds of six strata on a
+    30-stratum design).
+  * `strict_folds = FALSE`. `TRUE` stops with an error when the requested
+    number of folds cannot be honoured, instead of reducing it.
+  * `folds = NULL`. A saved fold assignment (the `folds` element of a fit).
+    It replaces the partition and nothing else: the random numbers of a fold
+    draw are still consumed, so the same seed with the saved folds reproduces
+    the earlier fit exactly.
+  * `aipw = FALSE`. `TRUE` adds a row `AIPW-CF` to `results`, computed from
+    the same folds and the same out-of-fold fits as the TMLE. It uses no
+    random numbers.
+  * `return_oof = FALSE`, `fold_disagreement = FALSE`, `rare_level_min = 0`:
+    the out-of-fold fitted values; a measure of disagreement between the fits
+    of the folds; a warning for a categorical level with few persons in a
+    training fold.
+  * `svyaipw()` gains `fold_rule`, `strict_folds`, `folds` and
+    `rare_level_min`.
+* **New elements of a fitted object**, all after the elements of 0.1.3, none of
+  which changed: `folds` (the fold of every analysed PSU), `cf_diagnostics`
+  (folds requested and used; the share of raw out-of-fold propensities outside
+  the truncation bounds), `targeting` (the fluctuation and, for each exposure
+  group, the weighted score at zero and the information), `tmle_settings`,
+  `versions`, `oof`, `fold_disagreement`, `fold_fits`, `level_counts`,
+  `scope`, `fold_rule`, `strict_folds`.
+* **Settings of `tmle()` passed explicitly.** The engine used to inherit
+  `fluctuation`, `target.gwt`, `gbound`, `alpha`, `automate`, `B`,
+  `prescreenW.g` and `evalATT` from the defaults of tmle. Every `tmle()` call
+  now passes them, with the values tmle 2.1.1 computes itself. Numbers under
+  tmle 2.1.1 are unchanged. Under a later tmle with other defaults the package
+  now keeps these values.
+* **Training weights when whole strata are held out.** With
+  `nuisance_weights = "survey"` the training weights are the survey weights
+  times `m_h / m_train,h`, normalised to mean one. That factor exists only for
+  a stratum with a PSU in the training fold. Under `fold_rule =
+  "whole_strata"` every training stratum is complete, so the factor is 1 and
+  the training weights are the survey weights divided by their mean over the
+  training rows. Nothing is done for the strata that are held out, and the
+  warning about a stratum absent from a training fold is not given for them.
+* **What the draft theory covers** is stated in `?svytmle`, and the `scope`
+  element of a fit says whether a call was of that kind. Keeping an option
+  keeps a capability of the software; it does not extend the theory to it.
+* **Intentional differences from 0.1.3, complete list.**
+  1. Fitted objects have the additional elements listed above, so
+     `names(fit)` is longer and two whole objects from the two versions are
+     not `identical()`. Every element of 0.1.3 is.
+  2. `svytmle()` and `svyaipw()` have the additional arguments listed above.
+  3. `tmle()` receives the explicit settings listed above.
+  4. Internal functions: `make_cf_folds()` has `rule` and `strict`;
+     `.cf_train_weights()` has `held_out_whole`; `run_estimators()` and
+     `aipw_arms()` have the new options and return `diagnostics$cf`; new
+     internal functions in `R/engine.R` and `R/contract.R`.
+  5. `?svytmle` and `?svyaipw` describe the above. The printed output of a
+     fit is unchanged; it still calls the estimand the population ATE.
+  6. The version number.
+  Nothing else: no default, no clipping or truncation constant, no message.
+* **`test-equivalence.R` and its two fixtures: cause of the mismatch found.**
+  The note under 0.1.2 calls it a drift of the environment. It is not. The
+  fixtures `ref_sim_glm.rds` and `ref_sim_full.rds` were written on 2026-06-10
+  from the reference engine as it was before the single-fit arms passed
+  `cvQinit = FALSE` (the correction of 0.1.1). With that argument removed,
+  0.1.3 reproduces `ref_sim_glm.rds` with difference zero in this environment;
+  with it, no release since 0.1.1 can. The test is skipped unless
+  `NOT_CRAN=true`, and then fails in 0.1.3 and here in the same five
+  expectations, with identical values. The test and its fixtures are left as
+  they are. The two calls are in the new fixture, which locks the values of
+  0.1.3.
+* The pkgdown site under `docs/` has not been rebuilt.
+
 # svytmle 0.1.3
 
 * **Scope, documentation and citations corrected; numerical behaviour is

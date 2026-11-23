@@ -1,7 +1,7 @@
 Package: svytmle
 Type: Package
 Title: Survey-Weighted Cross-Fitted TMLE with Design-Based Variance
-Version: 0.1.3
+Version: 0.1.3.9000
 Authors@R: c(
     person("M Ehsan", "Karim", role = c("aut", "cre"),
            email = "ehsan.karim@gmail.com",

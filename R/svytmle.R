@@ -138,7 +138,31 @@
   obs$weight  <- ext$weight
 
   list(ext = ext, inpop = inpop, rows = rows, obs = obs, wnames = wnames,
-       n_full = n_full, covariates = covariates)
+       n_full = n_full, covariates = covariates,
+       covdf = covdf)   # the analysed rows' covariates before encoding (for level counts)
+}
+
+# ---------------------------------------------------------------------------
+# .check_cf_options(): validate the options added in 0.1.3.9000. Consumes no
+# random numbers. `need_cf` says whether the cross-fitted arm is among the arms.
+# ---------------------------------------------------------------------------
+.check_cf_options <- function(strict_folds, folds, rare_level_min, has_cf,
+                              flags = list(), fold_rule = "psu_within_strata") {
+  for (nm in c("strict_folds", names(flags))) {
+    val <- if (nm == "strict_folds") strict_folds else flags[[nm]]
+    if (!is.logical(val) || length(val) != 1L || is.na(val))
+      stop("`", nm, "` must be TRUE or FALSE.", call. = FALSE)
+  }
+  if (!is.numeric(rare_level_min) || length(rare_level_min) != 1L || is.na(rare_level_min) ||
+      rare_level_min < 0)
+    stop("`rare_level_min` must be a single number, 0 or larger (0 gives no warning).", call. = FALSE)
+  used <- c(strict_folds = strict_folds, folds = !is.null(folds),
+            fold_rule = !identical(fold_rule, "psu_within_strata"),
+            vapply(flags, isTRUE, logical(1)))
+  if (!has_cf && any(used))
+    stop("`", paste(names(used)[used], collapse = "`, `"), "` concern(s) the cross-fitted arm; ",
+         "include \"cf\" in `arms`.", call. = FALSE)
+  invisible(TRUE)
 }
 
 #' Survey-weighted cross-fitted TMLE for the population ATE
@@ -169,7 +193,12 @@
 #'   per stratum this is leave-one-PSU-per-stratum-out. Every stratum of the
 #'   full design must contribute at least 2 PSUs; in a domain analysis a
 #'   stratum with a single domain PSU is absent from one training fold, which
-#'   `nuisance_weights = "survey"` warns about.
+#'   `nuisance_weights = "survey"` warns about. This is the default,
+#'   `fold_rule = "psu_within_strata"`. With `fold_rule = "whole_strata"` the
+#'   fold labels are permuted over the strata instead, and both PSUs of a
+#'   stratum share a fold. `strict_folds = TRUE` replaces the silent reduction
+#'   of `cf_folds` by an error. The fold of every analysed PSU is returned in
+#'   `$folds`, and a saved assignment can be supplied through `folds`.
 #' * **Nuisance fits.** By default (`nuisance_weights = "unweighted"`) the
 #'   outcome regression and the propensity score are fit on the training folds
 #'   without survey weights and predicted on the held-out fold. This assumes
@@ -184,7 +213,14 @@
 #'   Every learner must use SuperLearner's `obsWeights`: survey mode refuses
 #'   wrappers that ignore them (e.g. `SL.earth`; use [SL.earth.w]).
 #'   Targeting, the influence function and the design variance are the same
-#'   in both modes.
+#'   in both modes. When whole strata are held out
+#'   (`fold_rule = "whole_strata"`), every training stratum is complete, the
+#'   factor `m_h / m_train,h` is 1, and the training weights are the survey
+#'   weights divided by their mean over the training rows. Nothing is done to
+#'   make the training strata stand for the strata that are held out: they
+#'   contribute no row, and no warning is given for their absence. The fits
+#'   then estimate the regressions of the training strata pooled with their
+#'   weights.
 #' * **Truncation and clipping.** Out-of-fold propensity predictions are
 #'   truncated to `[g_bound, 1 - g_bound]` (default `[0.05, 0.95]`), and for a
 #'   binary outcome the out-of-fold outcome predictions are clipped to
@@ -196,7 +232,23 @@
 #'   logistic fluctuation (epsilon0, epsilon1) on the clever covariates (H0W,
 #'   H1W), common to all folds, with the survey weights as observation
 #'   weights. In the default mode survey weights enter only at this step and
-#'   at the variance step.
+#'   at the variance step. The settings of that call that earlier versions
+#'   left to the defaults of `tmle` are passed explicitly, with the values
+#'   `tmle` 2.1.1 uses by itself, and are returned in `$tmle_settings`:
+#'   `fluctuation = "logistic"`, `target.gwt = FALSE`, the internal lower
+#'   bound `gbound = 5 / sqrt(n) / log(n)` for the two denominators, the
+#'   internal bound `alpha = 0.9995` for the initial outcome fit,
+#'   `automate = FALSE`, `B = 1`, `prescreenW.g = TRUE` and `evalATT = TRUE`.
+#'   After the truncation and clipping above, the two internal bounds are
+#'   inactive for a binary outcome when `n` exceeds about 300 at
+#'   `g_bound = 0.05`; `$cf_diagnostics$tmle_gbound_active` says whether the
+#'   internal bound acted. The last two settings concern work inside `tmle()`
+#'   that does not enter the estimate (a covariate-prescreening lasso, and
+#'   side results for the treated and the untreated) but can consume random
+#'   numbers, so they are kept at their earlier values. The targeted fit is
+#'   not clipped after the targeting step. `$targeting` returns the
+#'   fluctuation and, for each exposure group, the weighted score at zero and
+#'   the information.
 #' * **Variance and intervals.** The per-unit influence function is
 #'   reconstructed unweighted from the targeted `Qstar` and `g1W` (feeding the
 #'   weight-incorporated `IC.ATE` to `svymean` would weight it twice). Its
@@ -266,6 +318,71 @@
 #' are implemented but are not covered by that result; this neither
 #' establishes nor rules out their validity.
 #'
+#' **Designs that draw one PSU per stratum (draft theory, unpublished).** The
+#' result above needs every stratum in every training fold. Designs such as
+#' NHANES draw one PSU from each design stratum, and their public files release
+#' variance strata that hold two pseudo-PSUs each, so cross-fitting by PSU holds
+#' out whole design strata. A separate result for that case is in preparation.
+#' It has written proofs, which have been examined by model-based reviews only;
+#' no human specialist has reviewed it and it is not published. It treats the
+#' cross-fitted AIPW estimator, and the TMLE with one targeting step pooled over
+#' the folds, when whole *blocks* are held out and the variance is estimated
+#' from fixed *pairs* of blocks. A block is a design stratum from which one PSU
+#' is drawn, or a PSU taken with certainty. In the design object passed to this
+#' function a PSU plays the part of a block and a stratum the part of a pair, so
+#' every stratum must hold exactly two PSUs. The computation that the draft is
+#' about is this configuration, and no other:
+#'
+#' * `arms = "cf"` (with `aipw = TRUE` for the AIPW estimate from the same
+#'   fits), a binary outcome and `variance = "linearization"`;
+#' * a number of folds fixed in advance, with `strict_folds = TRUE`, and one of
+#'   two fold rules: rule (S), `fold_rule = "psu_within_strata"` with
+#'   `cf_folds = 2`, which puts one PSU of every stratum in each fold; or rule
+#'   (W), `fold_rule = "whole_strata"` with a `cf_folds` that divides the number
+#'   of strata, which keeps the two PSUs of a stratum together;
+#' * nuisance fits on the training folds only. Either setting of
+#'   `nuisance_weights` is allowed. The setting decides which regressions the
+#'   fits estimate, which bears on an assumption and not on the computation;
+#' * propensities truncated at `g_bound` and outcome fits clipped at 0.001
+#'   before one pooled targeting step, and no clipping after it;
+#' * the variance on the full design, also for a subpopulation selected with
+#'   `subset` of which every PSU holds at least one member.
+#'
+#' The `scope` element of a fit says whether a call was of this kind
+#' (`scope$covered`) and, if not, why not (`scope$why_not`). It describes the
+#' computation. It cannot say whether the assumptions of the draft hold. For
+#' public NHANES files several of them are open: the released weights are
+#' adjusted and are not known inclusion weights; pseudo-PSUs are masked and are
+#' not documented to be whole blocks; positivity at the truncation level and the
+#' convergence of the fits concern quantities that are not observed. The draft
+#' is asymptotic in the number of blocks and gives no finite-sample guarantee at
+#' 30 pairs. What its interval is about is not the finite-population average
+#' treatment effect. It is the population mean of the estimating function at
+#' the pooled regressions or, under a further lemma for fixed blocks with two
+#' whole independent blocks in every pair, the covariate-standardized
+#' difference under the law that generated the population. A causal reading
+#' needs identification assumptions that the draft does not make. Everything
+#' else this function accepts is kept as software and is not covered by the
+#' draft: other numbers of folds and the silent reduction of `cf_folds`, strata
+#' with other than two PSUs, the comparison arms, continuous outcomes,
+#' replicate-weight variance, multiple imputation and relative effects.
+#'
+#' A call in that configuration, for a design `des` with two PSUs in every
+#' stratum:
+#'
+#' ```r
+#' set.seed(20261123)
+#' fit <- svytmle(des, outcome = "y", treatment = "a", covariates = covs,
+#'                subset = ~ in_population,
+#'                learners = c("SL.glm", "SL.gam", "SL.glmnet"), arms = "cf",
+#'                cf_folds = 2, g_bound = 0.05, level = 0.95,
+#'                nuisance_weights = "survey",
+#'                fold_rule = "psu_within_strata", strict_folds = TRUE,
+#'                aipw = TRUE, return_oof = TRUE)
+#' fit$scope$covered    # TRUE, or see fit$scope$why_not
+#' fit$folds            # save with the result
+#' ```
+#'
 #' **Relation to the arXiv preprint.** The engine is a port of the reference
 #' implementation accompanying Karim (2026). Scripts in
 #' `system.file("equivalence", package = "svytmle")` compare the two at fixed
@@ -276,7 +393,14 @@
 #' cross-validation) comes from R's RNG: call `set.seed()` before
 #' `svytmle()`. No random numbers are consumed between your `set.seed()`
 #' and the engine, and `arms = "all"` runs the arms in a fixed order, so a fit
-#' is reproducible given the same seed, data, and package versions.
+#' is reproducible given the same seed, data, and package versions. The
+#' versions of `svytmle`, `tmle`, `SuperLearner`, `survey` and R that computed
+#' a fit are returned in `$versions`. The options added in version 0.1.3.9000
+#' (`fold_rule`, `strict_folds`, `folds`, `aipw`, `return_oof`,
+#' `fold_disagreement`, `rare_level_min`) leave a call that does not use them
+#' exactly as it was in 0.1.3: same folds, same estimates, same state of the
+#' random-number generator afterwards. `aipw`, `return_oof` and
+#' `rare_level_min` use no random numbers at all.
 #'
 #' @param design a survey design object from [survey::svydesign()] (the FULL
 #'   design -- select analytic domains with `subset`, do not pass a
@@ -339,6 +463,47 @@
 #'   `"fa"`/`"pa"` arms pass the survey weights to SuperLearner in both modes
 #'   (a learner that ignores `obsWeights` stays unweighted there too), and the
 #'   `"na"` foil stays unweighted. The mode is recorded in the fitted object.
+#' @param fold_rule how whole PSUs are assigned to the folds of the `"cf"` arm.
+#'   `"psu_within_strata"` (default, the rule of every earlier version): the
+#'   fold labels are randomly permuted over the PSUs of each stratum,
+#'   independently across strata. `"whole_strata"`: the fold labels
+#'   `rep_len(1:V, S)` are randomly permuted over the `S` strata and every PSU
+#'   takes the fold of its stratum, so the PSUs of a stratum are never divided
+#'   between training and held-out data; `cf_folds` is reduced to `S` if it
+#'   exceeds it.
+#' @param strict_folds `FALSE` (default) keeps the silent reduction of
+#'   `cf_folds` described in Details. `TRUE` stops with an error when the
+#'   requested number of folds cannot be honoured: under `"psu_within_strata"`
+#'   when some stratum has fewer analysed PSUs than `cf_folds`; under
+#'   `"whole_strata"` when `cf_folds` exceeds the number of strata or does not
+#'   divide it; and for supplied `folds` when they do not form `cf_folds`
+#'   folds.
+#' @param folds an optional saved fold assignment to use instead of a new
+#'   draw: the `folds` element of an earlier fit (a data frame with columns
+#'   `stratum`, `psu` and `fold`), or the fit itself. PSUs are matched on the
+#'   (stratum, PSU) pair, and every analysed PSU must be listed. The supplied
+#'   folds replace the partition and nothing else: the random numbers that a
+#'   fold draw would have used are still consumed, so under the same seed a
+#'   call with the folds returned by an earlier, otherwise identical call
+#'   reproduces that call exactly.
+#' @param aipw `TRUE` adds a row `AIPW-CF` to `results`: the cross-fitted AIPW
+#'   estimate computed from the same folds and the same out-of-fold fits as
+#'   the cross-fitted TMLE, truncated and clipped alike, with the same variance
+#'   estimator and degrees of freedom. It needs the `"cf"` arm, a binary
+#'   outcome and `variance = "linearization"`. It uses no random numbers, so
+#'   the TMLE row and the state of the random-number generator after the call
+#'   are those of the same call without it. ([svyaipw()] fits its single-fit
+#'   protocol before it draws folds, so under one seed it shares neither folds
+#'   nor fits with `svytmle()`.)
+#' @param return_oof `TRUE` returns the out-of-fold fitted values in `$oof`
+#'   (see Value).
+#' @param fold_disagreement `TRUE` returns `$fold_disagreement` (see Value). It
+#'   predicts from every fold's fit at all analysed rows, after the estimates
+#'   are complete.
+#' @param rare_level_min a count; the default 0 gives no warning. When
+#'   positive, a warning is given if a level of a categorical covariate has
+#'   fewer than this many persons in the training data of a fold. The counts
+#'   are returned in `$level_counts` whatever the value.
 #'
 #' @return An object of class `svytmle`: a list whose main element
 #'   `results` is a data frame with one row per arm (`method`, the ATE `b`,
@@ -350,6 +515,55 @@
 #'   effective V) are in `$diagnostics`; the per-arm targeted means and
 #'   influence functions needed for relative effects are in
 #'   `$arm_components` (see [riskratio()] / [oddsratio()]).
+#'
+#'   Since version 0.1.3.9000 the object has further elements; those above are
+#'   as they were. They are `NULL` when the `"cf"` arm did not run.
+#'
+#'   * `folds`: the fold of every analysed PSU, a data frame with `stratum`,
+#'     `psu`, `fold` and the number `n` of analysed persons. It can be passed
+#'     back through the `folds` argument.
+#'   * `cf_diagnostics`: a list with the number of folds requested and used,
+#'     the fold rule and the shape of the realized folds, the share of raw
+#'     out-of-fold propensities outside `[g_bound, 1 - g_bound]`
+#'     (`g_raw_outside`, with `g_raw_below`, `g_raw_above`, a weighted share
+#'     and the raw range), the share of persons with a raw outcome prediction
+#'     outside the clipping bounds, `tmle`'s internal bound and whether it
+#'     acted, and the smallest count of a categorical level in a training fold.
+#'   * `targeting`: the fluctuation `epsilon` and, for each exposure group
+#'     (`a0`, `a1`), the weighted score at zero (`score0`), the information,
+#'     the score at the fluctuation, `solved` (that score is at most `1e-8` in
+#'     absolute value) and `within_truncation` (the fluctuation is at most
+#'     `g_bound` in absolute value). With `g_a` the truncated propensity of
+#'     group `a` and `Q_a` the clipped outcome fit, both out of fold, and `N`
+#'     the sum of the weights, `score0` is `sum(w * 1(A == a) * (Y - Q_a) /
+#'     g_a) / N` and the information is `sum(w * 1(A == a) * Q_a * (1 - Q_a) /
+#'     g_a^2) / N`. If a targeting equation has a zero within the truncation
+#'     level, the fluctuation is at most `e` times `|score0|` over the
+#'     information (`bound`) in every sample. These describe a sample; they
+#'     establish no condition. For `family = "gaussian"` only the fluctuation
+#'     is returned.
+#'   * `tmle_settings`, `versions`: the settings passed to `tmle()` and the
+#'     versions of the packages that computed the fit.
+#'   * `oof` (with `return_oof = TRUE`): one row per analysed person with its
+#'     row in the design, stratum, PSU, fold, weight, exposure and outcome; the
+#'     raw out-of-fold fits (`Q1_raw`, `Q0_raw`, `g_raw`); the clipped and
+#'     truncated fits that both estimators use (`Q1`, `Q0`, `g`); and the
+#'     targeted fit (`Q1_star`, `Q0_star`).
+#'   * `fold_disagreement` (with `fold_disagreement = TRUE`): for each fold,
+#'     the weighted root mean square, over the analysed rows, of the difference
+#'     between that fold's fitted functions and their mean over the folds, for
+#'     the outcome fit of each group, for `1 / g` and for `1 / (1 - g)`, with
+#'     `norm` the root of the sum of their squares, and `rms_g` for the
+#'     propensity itself. Each row is a training row of all fits but one, so
+#'     this describes the sample and bounds nothing. With `return_oof = TRUE`
+#'     the fitted values of every fold's fit at all rows are in `fold_fits`.
+#'   * `level_counts`: for every level of every categorical covariate and
+#'     every fold, the number of persons with that level in the training data
+#'     of the fold, in all and by exposure group.
+#'   * `scope`: whether the computation is the one that the draft theory for
+#'     designs with one PSU per stratum is about (`covered`), the fold rule the
+#'     realized folds follow (`rule`: `"S"`, `"W"` or `NA`), the reasons when
+#'     it is not covered (`why_not`), and notes on the sample. See Details.
 #'
 #' @references Karim, M. E. (2026). Cross-Fitted Survey-Weighted TMLE with
 #'   Design-Based Variance for Causal Machine Learning. arXiv:2606.30918.
@@ -388,10 +602,18 @@ svytmle <- function(design, outcome, treatment, covariates,
                     inner_cv_folds = 5L,
                     g_bound = 0.05,
                     level = 0.95,
-                    nuisance_weights = c("unweighted", "survey")) {
+                    nuisance_weights = c("unweighted", "survey"),
+                    fold_rule = c("psu_within_strata", "whole_strata"),
+                    strict_folds = FALSE,
+                    folds = NULL,
+                    aipw = FALSE,
+                    return_oof = FALSE,
+                    fold_disagreement = FALSE,
+                    rare_level_min = 0) {
   family   <- match.arg(family)
   variance <- match.arg(variance)
   nuisance_weights <- match.arg(nuisance_weights)
+  fold_rule <- match.arg(fold_rule)
   # a replicate-weight design can only yield a replicate variance
   if (inherits(design, "svyrep.design")) variance <- "replicate"
   if (!is.numeric(level) || length(level) != 1 || level <= 0 || level >= 1)
@@ -423,6 +645,16 @@ svytmle <- function(design, outcome, treatment, covariates,
   if (identical(nuisance_weights, "survey") && !any(c("cf", "cv") %in% eng_arms))
     warning("nuisance_weights = \"survey\" affects only the \"cf\" and \"cv\" arms; ",
             "it has no effect on the requested arms.", call. = FALSE)
+  # options added in 0.1.3.9000 (their defaults leave the 0.1.3 computation as it was)
+  .check_cf_options(strict_folds, folds, rare_level_min, has_cf = "cf" %in% eng_arms,
+                    flags = list(aipw = aipw, return_oof = return_oof,
+                                 fold_disagreement = fold_disagreement),
+                    fold_rule = fold_rule)
+  if (isTRUE(aipw) && !identical(family, "binomial"))
+    stop("aipw = TRUE supports a binary outcome only (family = \"binomial\"), as svyaipw() does.",
+         call. = FALSE)
+  if (isTRUE(aipw) && variance == "replicate")
+    stop("aipw = TRUE is available with variance = \"linearization\" only.", call. = FALSE)
 
   prep <- .prepare_engine_input(design, outcome, treatment, covariates,
                                 subset = subset, family = family,
@@ -434,10 +666,36 @@ svytmle <- function(design, outcome, treatment, covariates,
                       inner_cv_folds = inner_cv_folds, g_oof_bound = g_bound,
                       W_cols = wnames, nest = TRUE, inpop = inpop,
                       family = family, arms = eng_arms,
-                      nuisance_weights = nuisance_weights)
+                      nuisance_weights = nuisance_weights,
+                      fold_rule = fold_rule, strict_folds = strict_folds, folds = folds,
+                      aipw = aipw, return_oof = return_oof,
+                      fold_disagreement = fold_disagreement)
   if (is.null(r$results))
     stop("no estimator arm was run (requested: ",
          paste(eng_arms, collapse = ", "), ").", call. = FALSE)
+
+  # ---- what the cross-fitted arm reports beside its estimate (0.1.3.9000) ----
+  cfx <- r$diagnostics$cf
+  fold_tab <- lev_tab <- scope <- cf_diag <- NULL
+  if (!is.null(cfx)) {
+    fold_tab <- .fold_table(ext$strata[rows], ext$cluster[rows], cfx$fold)
+    lev_tab  <- .level_fold_counts(prep$covdf, prep$obs$A[rows], cfx$fold)
+    .warn_rare_levels(lev_tab, rare_level_min)
+    cf_diag <- list(
+      folds_requested = cfx$info$V_requested, folds_used = cfx$info$V_used,
+      fold_rule = cfx$info$rule, fold_shape = cfx$info$shape,
+      folds_supplied = cfx$info$supplied, strict_folds = cfx$info$strict,
+      g_bound = g_bound,
+      g_raw_outside = cfx$propensity$outside, g_raw_below = cfx$propensity$below,
+      g_raw_above = cfx$propensity$above,
+      g_raw_outside_weighted = cfx$propensity$outside_weighted,
+      g_raw_min = cfx$propensity$raw_min, g_raw_max = cfx$propensity$raw_max,
+      q_raw_outside = cfx$outcome_fit$outside,
+      tmle_gbound = cfx$tmle_internal$gbound, tmle_gbound_active = cfx$tmle_internal$active,
+      min_level_count = if (is.null(lev_tab)) NA_integer_ else min(lev_tab$n_train))
+    scope <- .theory_scope(cfx$info, fold_tab, ext$strata, ext$cluster, inpop, family, variance,
+                           cfx$tmle_internal, cfx$targeting)
+  }
 
   rr <- r$results
   if (variance == "replicate") {
@@ -489,6 +747,19 @@ svytmle <- function(design, outcome, treatment, covariates,
     n_domain    = length(rows),
     n_psu       = length(unique(paste(ext$strata[rows], ext$cluster[rows]))),
     n_strata    = length(unique(ext$strata[rows])),
-    extraction  = ext$source
+    extraction  = ext$source,
+    # ---- fields added in 0.1.3.9000; every field above is as in 0.1.3 ----
+    folds          = fold_tab,                 # the fold of every analysed PSU
+    cf_diagnostics = cf_diag,                  # folds requested/used, raw propensities outside the bounds
+    targeting      = if (is.null(cfx)) NULL else cfx$targeting,
+    tmle_settings  = .tmle_explicit(length(rows)),
+    versions       = .pkg_versions(),
+    oof            = if (is.null(cfx)) NULL else cfx$oof,
+    fold_disagreement = if (is.null(cfx)) NULL else cfx$fold_disagreement,
+    fold_fits      = if (is.null(cfx)) NULL else cfx$fold_fits,
+    level_counts   = lev_tab,
+    scope          = scope,
+    fold_rule      = fold_rule,
+    strict_folds   = strict_folds
   ), class = "svytmle")
 }

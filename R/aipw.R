@@ -62,8 +62,11 @@
 aipw_arms <- function(obs, learners = "SL.glm", g_floor = 0.05, V_cf = 5L,
                       W_cols = c("L1", "L2", "L3", "L4"),
                       nest = FALSE, inpop = NULL,
-                      nuisance_weights = c("unweighted", "survey")) {   # [PKG-EDIT]
+                      nuisance_weights = c("unweighted", "survey"),     # [PKG-EDIT]
+                      fold_rule = c("psu_within_strata", "whole_strata"),   # [PKG-EDIT] (5)
+                      strict_folds = FALSE, folds = NULL) {
   nuisance_weights <- match.arg(nuisance_weights)
+  fold_rule <- match.arg(fold_rule)
   nw_survey <- identical(nuisance_weights, "survey")
   sub <- if (is.null(inpop)) seq_len(nrow(obs)) else which(inpop)
   d   <- obs[sub, , drop = FALSE]
@@ -79,16 +82,13 @@ aipw_arms <- function(obs, learners = "SL.glm", g_floor = 0.05, V_cf = 5L,
   Q1_sf_raw <- qf_sf(Xa1); Q0_sf_raw <- qf_sf(Xa0); g_sf_raw <- gf_sf(W)
 
   ## ---- AIPW-CF: UNWEIGHTED out-of-fold (engine CF protocol) -----------------
-  fold <- make_cf_folds(d$strata, d$cluster, V_cf)
-  Q1_cf_raw <- Q0_cf_raw <- g_cf_raw <- numeric(n)
-  for (v in sort(unique(fold))) {
-    tr <- which(fold != v); ho <- which(fold == v)
-    wt <- if (nw_survey) .cf_train_weights(w, d$strata, d$cluster, fold, v) else NULL   # [PKG-EDIT]
-    qf <- .sl(d$Y[tr], XA[tr, ], weights = wt, learners)   # default UNWEIGHTED (ignorability)
-    gf <- .sl(d$A[tr], W[tr, ],  weights = wt, learners)
-    Q1_cf_raw[ho] <- qf(Xa1[ho, ]); Q0_cf_raw[ho] <- qf(Xa0[ho, ])
-    g_cf_raw[ho]  <- gf(W[ho, ])
-  }
+  # [PKG-EDIT] (5) the fold loop that stood here is engine.R's .cf_oof(), shared
+  # with the cross-fitted TMLE arm: same calls in the same order (the outcome
+  # family is binomial() here, the default of .sl() that the loop relied on).
+  cfit <- .cf_oof(d, W, XA, Xa1, Xa0, w, learners, binomial(), V_cf, nw_survey,
+                  fold_rule = fold_rule, strict_folds = strict_folds, folds = folds)
+  fold <- cfit$fold
+  Q1_cf_raw <- cfit$Q1; Q0_cf_raw <- cfit$Q0; g_cf_raw <- cfit$g1
 
   clamp <- function(x, lo, hi) pmin(pmax(x, lo), hi)
   g_sf <- clamp(g_sf_raw, g_floor, 1 - g_floor)
@@ -100,8 +100,9 @@ aipw_arms <- function(obs, learners = "SL.glm", g_floor = 0.05, V_cf = 5L,
 
   ## ---- one arm: Hajek AIPW point + JKn replicate SE + Eq-8 linearized SE ----
   one_arm <- function(Q1, Q0, g1, label) {
-    D   <- d$A * (d$Y - Q1) / g1 - (1 - d$A) * (d$Y - Q0) / (1 - g1) + Q1 - Q0
-    psi <- sum(w * D) / sum(w)
+    sc  <- .aipw_score(d$Y, d$A, Q1, Q0, g1, w)   # [PKG-EDIT] (5) shared with run_estimators()
+    D   <- sc$D
+    psi <- sc$psi
     jk <- if (is.null(inpop))
       .aipw_jkn(D, d$strata, d$cluster, w, nest = nest)
     else
@@ -131,7 +132,8 @@ aipw_arms <- function(obs, learners = "SL.glm", g_floor = 0.05, V_cf = 5L,
 
   list(results = rbind(sf$row, cf$row),
        diagnostics = list(drow = drow, D_sf = sf$D_centered, D_cf = cf$D_centered,
-                          nuisance_weights = nuisance_weights))   # [PKG-EDIT] recorded
+                          nuisance_weights = nuisance_weights,    # [PKG-EDIT] recorded
+                          cf = list(fold = as.integer(fold), info = cfit$info)))   # [PKG-EDIT] (5)
 }
 
 #' Survey-weighted AIPW comparator (single-fit and cross-fit)
@@ -173,10 +175,21 @@ aipw_arms <- function(obs, learners = "SL.glm", g_floor = 0.05, V_cf = 5L,
 #'   out-of-fold nuisance fits; see [svytmle()]. The AIPW-SF single fit is always
 #'   weighted (weights normalised to mean 1).
 #'
+#' @param fold_rule,strict_folds,folds,rare_level_min as in [svytmle()], for
+#'   the folds of AIPW-CF. They need `"cf"` among `arms`.
+#'
 #' @return An object of class `c("svyaipw", "svytmle")`: `results` has one row
 #'   per protocol (`method`, `b`, `se` = `se_lin`, `se_jkn`, `df`, `lcl`, `ucl`).
 #'   `print()`, `coef()`, `confint()`, `as.data.frame()` work as for [svytmle()];
-#'   the cross-fit row (`AIPW-CF`) is treated as primary.
+#'   the cross-fit row (`AIPW-CF`) is treated as primary. Since version
+#'   0.1.3.9000 the object also holds `folds` (the fold of every analysed PSU),
+#'   `cf_diagnostics` (folds requested and used, fold rule), `level_counts` and
+#'   `versions`, as described for [svytmle()].
+#'
+#'   `svyaipw()` fits its single-fit protocol before it draws folds, so under
+#'   one seed its folds and fits differ from those of [svytmle()]. For the AIPW
+#'   and the TMLE estimate from one set of fits and the same folds, use
+#'   `svytmle(..., aipw = TRUE)`.
 #'
 #' @seealso [svytmle()] (the primary estimator); [delta_rr_or()].
 #' @examples
@@ -193,8 +206,11 @@ svyaipw <- function(design, outcome, treatment, covariates,
                     subset = NULL, arms = c("sf", "cf"),
                     family = "binomial",
                     cf_folds = 5L, g_bound = 0.05, level = 0.95,
-                    nuisance_weights = c("unweighted", "survey")) {
+                    nuisance_weights = c("unweighted", "survey"),
+                    fold_rule = c("psu_within_strata", "whole_strata"),
+                    strict_folds = FALSE, folds = NULL, rare_level_min = 0) {
   nuisance_weights <- match.arg(nuisance_weights)
+  fold_rule <- match.arg(fold_rule)
   if (!identical(family, "binomial"))
     stop("svyaipw() currently supports family = \"binomial\" (binary outcome); ",
          "continuous-outcome AIPW is not yet implemented.", call. = FALSE)
@@ -208,6 +224,9 @@ svyaipw <- function(design, outcome, treatment, covariates,
   if (identical(nuisance_weights, "survey") && !"cf" %in% arms)
     warning("nuisance_weights = \"survey\" affects only the AIPW-CF fits (AIPW-SF is always weighted); ",
             "it has no effect on the requested arms.", call. = FALSE)
+  # options added in 0.1.3.9000 (their defaults leave the 0.1.3 computation as it was)
+  .check_cf_options(strict_folds, folds, rare_level_min, has_cf = "cf" %in% arms,
+                    fold_rule = fold_rule)
 
   prep <- .prepare_engine_input(design, outcome, treatment, covariates,
                                 subset = subset, family = "binomial")
@@ -215,7 +234,12 @@ svyaipw <- function(design, outcome, treatment, covariates,
 
   a  <- aipw_arms(prep$obs, learners = learners, g_floor = g_bound, V_cf = cf_folds,
                   W_cols = prep$wnames, nest = TRUE, inpop = prep$inpop,
-                  nuisance_weights = nuisance_weights)
+                  nuisance_weights = nuisance_weights,
+                  fold_rule = fold_rule, strict_folds = strict_folds, folds = folds)
+  cfx      <- a$diagnostics$cf
+  fold_tab <- .fold_table(ext$strata[rows], ext$cluster[rows], cfx$fold)
+  lev_tab  <- .level_fold_counts(prep$covdf, prep$obs$A[rows], cfx$fold)
+  if ("cf" %in% arms) .warn_rare_levels(lev_tab, rare_level_min)
   rr   <- a$results
   want <- unname(c(sf = "AIPW-SF", cf = "AIPW-CF")[arms])
   rr   <- rr[rr$method %in% want, , drop = FALSE]
@@ -246,6 +270,16 @@ svyaipw <- function(design, outcome, treatment, covariates,
     n_domain    = length(rows),
     n_psu       = length(unique(paste(ext$strata[rows], ext$cluster[rows]))),
     n_strata    = length(unique(ext$strata[rows])),
-    extraction  = ext$source
+    extraction  = ext$source,
+    # ---- fields added in 0.1.3.9000; every field above is as in 0.1.3 ----
+    folds          = fold_tab,                 # the fold of every analysed PSU (AIPW-CF)
+    cf_diagnostics = list(folds_requested = cfx$info$V_requested, folds_used = cfx$info$V_used,
+                          fold_rule = cfx$info$rule, fold_shape = cfx$info$shape,
+                          folds_supplied = cfx$info$supplied, strict_folds = cfx$info$strict,
+                          min_level_count = if (is.null(lev_tab)) NA_integer_ else min(lev_tab$n_train)),
+    versions       = .pkg_versions(),
+    level_counts   = lev_tab,
+    fold_rule      = fold_rule,
+    strict_folds   = strict_folds
   ), class = c("svyaipw", "svytmle"))
 }

@@ -19,7 +19,14 @@ svytmle(
   inner_cv_folds = 5L,
   g_bound = 0.05,
   level = 0.95,
-  nuisance_weights = c("unweighted", "survey")
+  nuisance_weights = c("unweighted", "survey"),
+  fold_rule = c("psu_within_strata", "whole_strata"),
+  strict_folds = FALSE,
+  folds = NULL,
+  aipw = FALSE,
+  return_oof = FALSE,
+  fold_disagreement = FALSE,
+  rare_level_min = 0
 )
 }
 \arguments{
@@ -98,6 +105,54 @@ wrappers known to ignore them (\code{SL.earth} among them; use
 \code{"fa"}/\code{"pa"} arms pass the survey weights to SuperLearner in both modes
 (a learner that ignores \code{obsWeights} stays unweighted there too), and the
 \code{"na"} foil stays unweighted. The mode is recorded in the fitted object.}
+
+\item{fold_rule}{how whole PSUs are assigned to the folds of the \code{"cf"} arm.
+\code{"psu_within_strata"} (default, the rule of every earlier version): the
+fold labels are randomly permuted over the PSUs of each stratum,
+independently across strata. \code{"whole_strata"}: the fold labels
+\code{rep_len(1:V, S)} are randomly permuted over the \code{S} strata and every PSU
+takes the fold of its stratum, so the PSUs of a stratum are never divided
+between training and held-out data; \code{cf_folds} is reduced to \code{S} if it
+exceeds it.}
+
+\item{strict_folds}{\code{FALSE} (default) keeps the silent reduction of
+\code{cf_folds} described in Details. \code{TRUE} stops with an error when the
+requested number of folds cannot be honoured: under \code{"psu_within_strata"}
+when some stratum has fewer analysed PSUs than \code{cf_folds}; under
+\code{"whole_strata"} when \code{cf_folds} exceeds the number of strata or does not
+divide it; and for supplied \code{folds} when they do not form \code{cf_folds}
+folds.}
+
+\item{folds}{an optional saved fold assignment to use instead of a new
+draw: the \code{folds} element of an earlier fit (a data frame with columns
+\code{stratum}, \code{psu} and \code{fold}), or the fit itself. PSUs are matched on the
+(stratum, PSU) pair, and every analysed PSU must be listed. The supplied
+folds replace the partition and nothing else: the random numbers that a
+fold draw would have used are still consumed, so under the same seed a
+call with the folds returned by an earlier, otherwise identical call
+reproduces that call exactly.}
+
+\item{aipw}{\code{TRUE} adds a row \code{AIPW-CF} to \code{results}: the cross-fitted AIPW
+estimate computed from the same folds and the same out-of-fold fits as
+the cross-fitted TMLE, truncated and clipped alike, with the same variance
+estimator and degrees of freedom. It needs the \code{"cf"} arm, a binary
+outcome and \code{variance = "linearization"}. It uses no random numbers, so
+the TMLE row and the state of the random-number generator after the call
+are those of the same call without it. (\code{\link[=svyaipw]{svyaipw()}} fits its single-fit
+protocol before it draws folds, so under one seed it shares neither folds
+nor fits with \code{svytmle()}.)}
+
+\item{return_oof}{\code{TRUE} returns the out-of-fold fitted values in \verb{$oof}
+(see Value).}
+
+\item{fold_disagreement}{\code{TRUE} returns \verb{$fold_disagreement} (see Value). It
+predicts from every fold's fit at all analysed rows, after the estimates
+are complete.}
+
+\item{rare_level_min}{a count; the default 0 gives no warning. When
+positive, a warning is given if a level of a categorical covariate has
+fewer than this many persons in the training data of a fold. The counts
+are returned in \verb{$level_counts} whatever the value.}
 }
 \value{
 An object of class \code{svytmle}: a list whose main element
@@ -110,6 +165,54 @@ labels). Diagnostics (targeting epsilon magnitudes, propensity ranges,
 effective V) are in \verb{$diagnostics}; the per-arm targeted means and
 influence functions needed for relative effects are in
 \verb{$arm_components} (see \code{\link[=riskratio]{riskratio()}} / \code{\link[=oddsratio]{oddsratio()}}).
+
+Since version 0.1.3.9000 the object has further elements; those above are
+as they were. They are \code{NULL} when the \code{"cf"} arm did not run.
+\itemize{
+\item \code{folds}: the fold of every analysed PSU, a data frame with \code{stratum},
+\code{psu}, \code{fold} and the number \code{n} of analysed persons. It can be passed
+back through the \code{folds} argument.
+\item \code{cf_diagnostics}: a list with the number of folds requested and used,
+the fold rule and the shape of the realized folds, the share of raw
+out-of-fold propensities outside \verb{[g_bound, 1 - g_bound]}
+(\code{g_raw_outside}, with \code{g_raw_below}, \code{g_raw_above}, a weighted share
+and the raw range), the share of persons with a raw outcome prediction
+outside the clipping bounds, \code{tmle}'s internal bound and whether it
+acted, and the smallest count of a categorical level in a training fold.
+\item \code{targeting}: the fluctuation \code{epsilon} and, for each exposure group
+(\code{a0}, \code{a1}), the weighted score at zero (\code{score0}), the information,
+the score at the fluctuation, \code{solved} (that score is at most \code{1e-8} in
+absolute value) and \code{within_truncation} (the fluctuation is at most
+\code{g_bound} in absolute value). With \code{g_a} the truncated propensity of
+group \code{a} and \code{Q_a} the clipped outcome fit, both out of fold, and \code{N}
+the sum of the weights, \code{score0} is \code{sum(w * 1(A == a) * (Y - Q_a) / g_a) / N} and the information is \code{sum(w * 1(A == a) * Q_a * (1 - Q_a) / g_a^2) / N}. If a targeting equation has a zero within the truncation
+level, the fluctuation is at most \code{e} times \verb{|score0|} over the
+information (\code{bound}) in every sample. These describe a sample; they
+establish no condition. For \code{family = "gaussian"} only the fluctuation
+is returned.
+\item \code{tmle_settings}, \code{versions}: the settings passed to \code{tmle()} and the
+versions of the packages that computed the fit.
+\item \code{oof} (with \code{return_oof = TRUE}): one row per analysed person with its
+row in the design, stratum, PSU, fold, weight, exposure and outcome; the
+raw out-of-fold fits (\code{Q1_raw}, \code{Q0_raw}, \code{g_raw}); the clipped and
+truncated fits that both estimators use (\code{Q1}, \code{Q0}, \code{g}); and the
+targeted fit (\code{Q1_star}, \code{Q0_star}).
+\item \code{fold_disagreement} (with \code{fold_disagreement = TRUE}): for each fold,
+the weighted root mean square, over the analysed rows, of the difference
+between that fold's fitted functions and their mean over the folds, for
+the outcome fit of each group, for \code{1 / g} and for \code{1 / (1 - g)}, with
+\code{norm} the root of the sum of their squares, and \code{rms_g} for the
+propensity itself. Each row is a training row of all fits but one, so
+this describes the sample and bounds nothing. With \code{return_oof = TRUE}
+the fitted values of every fold's fit at all rows are in \code{fold_fits}.
+\item \code{level_counts}: for every level of every categorical covariate and
+every fold, the number of persons with that level in the training data
+of the fold, in all and by exposure group.
+\item \code{scope}: whether the computation is the one that the draft theory for
+designs with one PSU per stratum is about (\code{covered}), the fold rule the
+realized folds follow (\code{rule}: \code{"S"}, \code{"W"} or \code{NA}), the reasons when
+it is not covered (\code{why_not}), and notes on the sample. See Details.
+}
 }
 \description{
 Estimates the population average treatment effect (risk difference) from
@@ -138,7 +241,12 @@ number of strata whose PSU count is not a multiple of \code{V}). With 2 PSUs
 per stratum this is leave-one-PSU-per-stratum-out. Every stratum of the
 full design must contribute at least 2 PSUs; in a domain analysis a
 stratum with a single domain PSU is absent from one training fold, which
-\code{nuisance_weights = "survey"} warns about.
+\code{nuisance_weights = "survey"} warns about. This is the default,
+\code{fold_rule = "psu_within_strata"}. With \code{fold_rule = "whole_strata"} the
+fold labels are permuted over the strata instead, and both PSUs of a
+stratum share a fold. \code{strict_folds = TRUE} replaces the silent reduction
+of \code{cf_folds} by an error. The fold of every analysed PSU is returned in
+\verb{$folds}, and a saved assignment can be supplied through \code{folds}.
 \item \strong{Nuisance fits.} By default (\code{nuisance_weights = "unweighted"}) the
 outcome regression and the propensity score are fit on the training folds
 without survey weights and predicted on the held-out fold. This assumes
@@ -153,7 +261,14 @@ mean 1, so that each training fold is reweighted to the population.
 Every learner must use SuperLearner's \code{obsWeights}: survey mode refuses
 wrappers that ignore them (e.g. \code{SL.earth}; use \link{SL.earth.w}).
 Targeting, the influence function and the design variance are the same
-in both modes.
+in both modes. When whole strata are held out
+(\code{fold_rule = "whole_strata"}), every training stratum is complete, the
+factor \verb{m_h / m_train,h} is 1, and the training weights are the survey
+weights divided by their mean over the training rows. Nothing is done to
+make the training strata stand for the strata that are held out: they
+contribute no row, and no warning is given for their absence. The fits
+then estimate the regressions of the training strata pooled with their
+weights.
 \item \strong{Truncation and clipping.} Out-of-fold propensity predictions are
 truncated to \verb{[g_bound, 1 - g_bound]} (default \verb{[0.05, 0.95]}), and for a
 binary outcome the out-of-fold outcome predictions are clipped to
@@ -165,7 +280,23 @@ enter one call to \code{\link[tmle:tmle]{tmle::tmle()}}: a single arm-specific t
 logistic fluctuation (epsilon0, epsilon1) on the clever covariates (H0W,
 H1W), common to all folds, with the survey weights as observation
 weights. In the default mode survey weights enter only at this step and
-at the variance step.
+at the variance step. The settings of that call that earlier versions
+left to the defaults of \code{tmle} are passed explicitly, with the values
+\code{tmle} 2.1.1 uses by itself, and are returned in \verb{$tmle_settings}:
+\code{fluctuation = "logistic"}, \code{target.gwt = FALSE}, the internal lower
+bound \code{gbound = 5 / sqrt(n) / log(n)} for the two denominators, the
+internal bound \code{alpha = 0.9995} for the initial outcome fit,
+\code{automate = FALSE}, \code{B = 1}, \code{prescreenW.g = TRUE} and \code{evalATT = TRUE}.
+After the truncation and clipping above, the two internal bounds are
+inactive for a binary outcome when \code{n} exceeds about 300 at
+\code{g_bound = 0.05}; \verb{$cf_diagnostics$tmle_gbound_active} says whether the
+internal bound acted. The last two settings concern work inside \code{tmle()}
+that does not enter the estimate (a covariate-prescreening lasso, and
+side results for the treated and the untreated) but can consume random
+numbers, so they are kept at their earlier values. The targeted fit is
+not clipped after the targeting step. \verb{$targeting} returns the
+fluctuation and, for each exposure group, the weighted score at zero and
+the information.
 \item \strong{Variance and intervals.} The per-unit influence function is
 reconstructed unweighted from the targeted \code{Qstar} and \code{g1W} (feeding the
 weight-incorporated \code{IC.ATE} to \code{svymean} would weight it twice). Its
@@ -236,6 +367,71 @@ imputation, relative effects, continuous outcomes and the comparison arms
 are implemented but are not covered by that result; this neither
 establishes nor rules out their validity.
 
+\strong{Designs that draw one PSU per stratum (draft theory, unpublished).} The
+result above needs every stratum in every training fold. Designs such as
+NHANES draw one PSU from each design stratum, and their public files release
+variance strata that hold two pseudo-PSUs each, so cross-fitting by PSU holds
+out whole design strata. A separate result for that case is in preparation.
+It has written proofs, which have been examined by model-based reviews only;
+no human specialist has reviewed it and it is not published. It treats the
+cross-fitted AIPW estimator, and the TMLE with one targeting step pooled over
+the folds, when whole \emph{blocks} are held out and the variance is estimated
+from fixed \emph{pairs} of blocks. A block is a design stratum from which one PSU
+is drawn, or a PSU taken with certainty. In the design object passed to this
+function a PSU plays the part of a block and a stratum the part of a pair, so
+every stratum must hold exactly two PSUs. The computation that the draft is
+about is this configuration, and no other:
+\itemize{
+\item \code{arms = "cf"} (with \code{aipw = TRUE} for the AIPW estimate from the same
+fits), a binary outcome and \code{variance = "linearization"};
+\item a number of folds fixed in advance, with \code{strict_folds = TRUE}, and one of
+two fold rules: rule (S), \code{fold_rule = "psu_within_strata"} with
+\code{cf_folds = 2}, which puts one PSU of every stratum in each fold; or rule
+(W), \code{fold_rule = "whole_strata"} with a \code{cf_folds} that divides the number
+of strata, which keeps the two PSUs of a stratum together;
+\item nuisance fits on the training folds only. Either setting of
+\code{nuisance_weights} is allowed. The setting decides which regressions the
+fits estimate, which bears on an assumption and not on the computation;
+\item propensities truncated at \code{g_bound} and outcome fits clipped at 0.001
+before one pooled targeting step, and no clipping after it;
+\item the variance on the full design, also for a subpopulation selected with
+\code{subset} of which every PSU holds at least one member.
+}
+
+The \code{scope} element of a fit says whether a call was of this kind
+(\code{scope$covered}) and, if not, why not (\code{scope$why_not}). It describes the
+computation. It cannot say whether the assumptions of the draft hold. For
+public NHANES files several of them are open: the released weights are
+adjusted and are not known inclusion weights; pseudo-PSUs are masked and are
+not documented to be whole blocks; positivity at the truncation level and the
+convergence of the fits concern quantities that are not observed. The draft
+is asymptotic in the number of blocks and gives no finite-sample guarantee at
+30 pairs. What its interval is about is not the finite-population average
+treatment effect. It is the population mean of the estimating function at
+the pooled regressions or, under a further lemma for fixed blocks with two
+whole independent blocks in every pair, the covariate-standardized
+difference under the law that generated the population. A causal reading
+needs identification assumptions that the draft does not make. Everything
+else this function accepts is kept as software and is not covered by the
+draft: other numbers of folds and the silent reduction of \code{cf_folds}, strata
+with other than two PSUs, the comparison arms, continuous outcomes,
+replicate-weight variance, multiple imputation and relative effects.
+
+A call in that configuration, for a design \code{des} with two PSUs in every
+stratum:
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{set.seed(20261123)
+fit <- svytmle(des, outcome = "y", treatment = "a", covariates = covs,
+               subset = ~ in_population,
+               learners = c("SL.glm", "SL.gam", "SL.glmnet"), arms = "cf",
+               cf_folds = 2, g_bound = 0.05, level = 0.95,
+               nuisance_weights = "survey",
+               fold_rule = "psu_within_strata", strict_folds = TRUE,
+               aipw = TRUE, return_oof = TRUE)
+fit$scope$covered    # TRUE, or see fit$scope$why_not
+fit$folds            # save with the result
+}\if{html}{\out{</div>}}
+
 \strong{Relation to the arXiv preprint.} The engine is a port of the reference
 implementation accompanying Karim (2026). Scripts in
 \code{system.file("equivalence", package = "svytmle")} compare the two at fixed
@@ -246,7 +442,14 @@ properties.
 cross-validation) comes from R's RNG: call \code{set.seed()} before
 \code{svytmle()}. No random numbers are consumed between your \code{set.seed()}
 and the engine, and \code{arms = "all"} runs the arms in a fixed order, so a fit
-is reproducible given the same seed, data, and package versions.
+is reproducible given the same seed, data, and package versions. The
+versions of \code{svytmle}, \code{tmle}, \code{SuperLearner}, \code{survey} and R that computed
+a fit are returned in \verb{$versions}. The options added in version 0.1.3.9000
+(\code{fold_rule}, \code{strict_folds}, \code{folds}, \code{aipw}, \code{return_oof},
+\code{fold_disagreement}, \code{rare_level_min}) leave a call that does not use them
+exactly as it was in 0.1.3: same folds, same estimates, same state of the
+random-number generator afterwards. \code{aipw}, \code{return_oof} and
+\code{rare_level_min} use no random numbers at all.
 }
 \examples{
 \donttest{

@@ -16,7 +16,11 @@ svyaipw(
   cf_folds = 5L,
   g_bound = 0.05,
   level = 0.95,
-  nuisance_weights = c("unweighted", "survey")
+  nuisance_weights = c("unweighted", "survey"),
+  fold_rule = c("psu_within_strata", "whole_strata"),
+  strict_folds = FALSE,
+  folds = NULL,
+  rare_level_min = 0
 )
 }
 \arguments{
@@ -65,12 +69,23 @@ does not depend on the level).}
 \item{nuisance_weights}{\code{"unweighted"} (default) or \code{"survey"} for the AIPW-CF
 out-of-fold nuisance fits; see \code{\link[=svytmle]{svytmle()}}. The AIPW-SF single fit is always
 weighted (weights normalised to mean 1).}
+
+\item{fold_rule, strict_folds, folds, rare_level_min}{as in \code{\link[=svytmle]{svytmle()}}, for
+the folds of AIPW-CF. They need \code{"cf"} among \code{arms}.}
 }
 \value{
 An object of class \code{c("svyaipw", "svytmle")}: \code{results} has one row
 per protocol (\code{method}, \code{b}, \code{se} = \code{se_lin}, \code{se_jkn}, \code{df}, \code{lcl}, \code{ucl}).
 \code{print()}, \code{coef()}, \code{confint()}, \code{as.data.frame()} work as for \code{\link[=svytmle]{svytmle()}};
-the cross-fit row (\code{AIPW-CF}) is treated as primary.
+the cross-fit row (\code{AIPW-CF}) is treated as primary. Since version
+0.1.3.9000 the object also holds \code{folds} (the fold of every analysed PSU),
+\code{cf_diagnostics} (folds requested and used, fold rule), \code{level_counts} and
+\code{versions}, as described for \code{\link[=svytmle]{svytmle()}}.
+
+\code{svyaipw()} fits its single-fit protocol before it draws folds, so under
+one seed its folds and fits differ from those of \code{\link[=svytmle]{svytmle()}}. For the AIPW
+and the TMLE estimate from one set of fits and the same folds, use
+\code{svytmle(..., aipw = TRUE)}.
 }
 \description{
 A first-class, literature-standard \emph{comparator} to \code{\link[=svytmle]{svytmle()}}: survey-weighted
