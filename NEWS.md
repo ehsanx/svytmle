@@ -93,6 +93,18 @@ addition is an explicit option whose default is the behaviour of 0.1.3.
   expectations, with identical values. The test and its fixtures are left as
   they are. The two calls are in the new fixture, which locks the values of
   0.1.3.
+* **The NHANES developer gate of the same file also fails at 0.1.3, and here
+  in the same way.** It runs only when `SVYTMLE_NHANES_DIR` is set. On the E3
+  example both builds give, to four decimals, 0.0346 (Fully-Aware and
+  Partially-Aware), 0.0732 (Non-Aware) and 0.0258 (Fully-Aware-CF), with
+  standard errors 0.0259, 0.0301, 0.0154 and 0.0197. The locked table has
+  0.0351, 0.0351, 0.0730 and 0.0423, and so does
+  `inst/extdata/nhanes_five_arm_preview.csv`, which the NHANES vignettes
+  quote. That the two builds agree is one more check that existing calls are
+  unchanged. Why neither reproduces the locked table was not established:
+  with `cvQinit = FALSE` removed, 0.1.3 gives 0.0308, 0.0691 and 0.0377, so
+  the change of 0.1.1 is not the whole explanation. Nothing was changed on
+  this account; it is recorded for whoever next revises the vignettes.
 * The pkgdown site under `docs/` has not been rebuilt.
 
 # svytmle 0.1.3
