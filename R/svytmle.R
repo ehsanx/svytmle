@@ -346,7 +346,15 @@
 #' * propensities truncated at `g_bound` and outcome fits clipped at 0.001
 #'   before one pooled targeting step, and no clipping after it;
 #' * the variance on the full design, also for a subpopulation selected with
-#'   `subset` of which every PSU holds at least one member.
+#'   `subset`. An empty sampled PSU contributes zero. To verify its fold, supply the
+#'   assignment for all design PSUs. The domain result conditions on positive *population*
+#'   counts in the true blocks. Those counts are unobserved. Design degrees of freedom
+#'   use PSUs with analysed rows, so an empty unit can reduce the reported degrees of freedom.
+#'
+#' For a standardized association, use
+#' `print(fit, estimand_label = "standardized prevalence difference")`.
+#' This changes the printed heading only. For two folds, the RMS values in
+#' `fold_disagreement` equal half the corresponding between-fit distances.
 #'
 #' The `scope` element of a fit says whether a call was of this kind
 #' (`scope$covered`) and, if not, why not (`scope$why_not`). It describes the
@@ -500,6 +508,9 @@
 #' @param fold_disagreement `TRUE` returns `$fold_disagreement` (see Value). It
 #'   predicts from every fold's fit at all analysed rows, after the estimates
 #'   are complete.
+#' @param return_learner_weights If TRUE, return `$learner_weights`, one row per outer fold,
+#'   regression (outcome or propensity), and SuperLearner candidate, including zero weights.
+#'   These ensemble coefficients come from the original fits and require no refitting.
 #' @param rare_level_min a count; the default 0 gives no warning. When
 #'   positive, a warning is given if a level of a categorical covariate has
 #'   fewer than this many persons in the training data of a fold. The counts
@@ -609,7 +620,7 @@ svytmle <- function(design, outcome, treatment, covariates,
                     aipw = FALSE,
                     return_oof = FALSE,
                     fold_disagreement = FALSE,
-                    rare_level_min = 0) {
+                    rare_level_min = 0, return_learner_weights = FALSE) {
   family   <- match.arg(family)
   variance <- match.arg(variance)
   nuisance_weights <- match.arg(nuisance_weights)
@@ -648,7 +659,8 @@ svytmle <- function(design, outcome, treatment, covariates,
   # options added in 0.1.3.9000 (their defaults leave the 0.1.3 computation as it was)
   .check_cf_options(strict_folds, folds, rare_level_min, has_cf = "cf" %in% eng_arms,
                     flags = list(aipw = aipw, return_oof = return_oof,
-                                 fold_disagreement = fold_disagreement),
+                                 fold_disagreement = fold_disagreement,
+                                 return_learner_weights = return_learner_weights),
                     fold_rule = fold_rule)
   if (isTRUE(aipw) && !identical(family, "binomial"))
     stop("aipw = TRUE supports a binary outcome only (family = \"binomial\"), as svyaipw() does.",
@@ -669,7 +681,7 @@ svytmle <- function(design, outcome, treatment, covariates,
                       nuisance_weights = nuisance_weights,
                       fold_rule = fold_rule, strict_folds = strict_folds, folds = folds,
                       aipw = aipw, return_oof = return_oof,
-                      fold_disagreement = fold_disagreement)
+                      fold_disagreement = fold_disagreement, return_learner_weights = return_learner_weights)
   if (is.null(r$results))
     stop("no estimator arm was run (requested: ",
          paste(eng_arms, collapse = ", "), ").", call. = FALSE)
@@ -694,7 +706,7 @@ svytmle <- function(design, outcome, treatment, covariates,
       tmle_gbound = cfx$tmle_internal$gbound, tmle_gbound_active = cfx$tmle_internal$active,
       min_level_count = if (is.null(lev_tab)) NA_integer_ else min(lev_tab$n_train))
     scope <- .theory_scope(cfx$info, fold_tab, ext$strata, ext$cluster, inpop, family, variance,
-                           cfx$tmle_internal, cfx$targeting)
+                           cfx$tmle_internal, cfx$targeting, supplied_folds = folds)
   }
 
   rr <- r$results
@@ -760,6 +772,7 @@ svytmle <- function(design, outcome, treatment, covariates,
     level_counts   = lev_tab,
     scope          = scope,
     fold_rule      = fold_rule,
-    strict_folds   = strict_folds
+    strict_folds   = strict_folds,
+    learner_weights = if (!is.null(cfx)) cfx$learner_weights
   ), class = "svytmle")
 }

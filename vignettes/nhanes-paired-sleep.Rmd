@@ -1,0 +1,36 @@
+---
+title: "Short weekday sleep and obesity in NHANES 2015–2018"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Short weekday sleep and obesity in NHANES 2015–2018}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+Among 10,393 US adults with both measurements, the standardized obesity prevalence difference for a weekday sleep period under seven hours versus at least seven hours was **+2.80 percentage points** (SE 1.66, nominal 95% *t* interval −0.60 to +6.20). The exposure is the main weekday sleep period derived from reported sleep and wake times. The analysis includes adults aged 20 or older who were examined and were not known to be pregnant. It estimates an adjusted association in this measured domain.
+
+### Fit the contrast
+
+The [manuscript reproduction guide](https://github.com/ehsanx/svytmle3/blob/c51c76f/manuscript/README.md) gives the twelve public input tables and commands for the complete analysis. Its [application driver](https://github.com/ehsanx/svytmle3/blob/c51c76f/application/analysis_2015_2018.R) constructs the full examination design `des`, the domain indicator `d$analysed`, and adjustment variables `COVX`. The design uses `WTMEC2YR / 2` across the two cycles and nests the two released units within each of 30 variance strata. Using the objects prepared by the driver, the following call also requests the learner weights available in version 0.1.4.
+
+```{r, eval=FALSE}
+library(svytmle)
+set.seed(20261123L)
+fit <- svytmle(
+  des, "Y", "A", COVX, subset = d$analysed,
+  learners = c("SL.glm", "SL.gam", "SL.glmnet"), arms = "cf",
+  nuisance_weights = "survey", fold_rule = "psu_within_strata",
+  cf_folds = 2L, strict_folds = TRUE, g_bound = 0.05,
+  aipw = TRUE, return_oof = TRUE, return_learner_weights = TRUE
+)
+print(fit, estimand_label = "standardized obesity prevalence difference")
+fit$learner_weights
+```
+
+The outer split puts one released unit of every pair in each fold. Nuisance fitting uses training survey weights. Targeting pools the held-out predictions. The variance uses the full survey design, including the pairs used to define the domain variance. The adjusted interval conditions on the population counts of measured adults in the true blocks. Its interpretation assumes that masking and final weight adjustments have negligible effects at the inference scale. The public identifiers cannot verify those assumptions.
+
+### Sensitivity to the learner library
+
+Adding a 500-tree probability forest (`SL.ranger`) to both nuisance libraries on the saved folds gave **+2.56 points** (SE 1.70, nominal 95% interval −0.91 to +6.02). The forest ensemble weights in folds 1 and 2 were 0.419 and 0.181 for the outcome, and 0.162 and 0.028 for the propensity. To repeat the comparison, retain the same arguments and seed, add `"SL.ranger"` to `learners`, and pass `folds = fit$folds`. This post hoc sensitivity and the ten prespecified analyses are described in the [supplement](https://github.com/ehsanx/svytmle3/blob/c51c76f/output/pdf/supplement.pdf).
+
+The paper used the [archived build 0.1.3.9000, commit 859d5b2](https://github.com/ehsanx/svytmle3/tree/c51c76f/manuscript/reproduction/pkg). The original [six-cycle sleep example](nhanes-E1-sleep-obesity.html) used a different population, comparison group and adjustment set.

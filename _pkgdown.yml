@@ -8,6 +8,14 @@ navbar:
     left:  [intro, reference, articles, news]
     right: [search, github]
 
+articles:
+  - title: "Current manuscript"
+    contents: [nhanes-paired-sleep]
+  - title: "Package workflows"
+    contents: [svytmle-overview, svytmle-simulation]
+  - title: "Earlier NHANES applications"
+    contents: [nhanes-E1-sleep-obesity, nhanes-E2-food-insecurity-depression, nhanes-E3-ecig-hypertension, nhanes-E4-gdm-hypertension]
+
 reference:
   - title: "Estimators"
     desc: >

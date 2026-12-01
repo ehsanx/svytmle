@@ -5,12 +5,12 @@
 <meta charset="utf-8">
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
-<title>NHANES application: food insecurity and depression • svytmle</title>
+<title>Food insecurity and depression in the earlier NHANES study • svytmle</title>
 <script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 <link href="../deps/bootstrap-5.3.1/bootstrap.min.css" rel="stylesheet">
 <script src="../deps/bootstrap-5.3.1/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
-<script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><meta property="og:title" content="NHANES application: food insecurity and depression">
+<script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><meta property="og:title" content="Food insecurity and depression in the earlier NHANES study">
 </head>
 <body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
@@ -20,7 +20,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">svytmle</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.3</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.4</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -30,17 +30,7 @@
     <div id="navbar" class="collapse navbar-collapse ms-3">
       <ul class="navbar-nav me-auto">
 <li class="nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
-<li class="active nav-item dropdown">
-  <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
-<li><a class="dropdown-item" href="../articles/nhanes-E1-sleep-obesity.html">NHANES application: short sleep and obesity</a></li>
-    <li><a class="dropdown-item" href="../articles/nhanes-E2-food-insecurity-depression.html">NHANES application: food insecurity and depression</a></li>
-    <li><a class="dropdown-item" href="../articles/nhanes-E3-ecig-hypertension.html">NHANES application: e-cigarette use and hypertension</a></li>
-    <li><a class="dropdown-item" href="../articles/nhanes-E4-gdm-hypertension.html">NHANES application: gestational diabetes history and hypertension</a></li>
-    <li><a class="dropdown-item" href="../articles/svytmle-overview.html">svytmle overview: ATE, relative effects, MI, AIPW, and replicate weights</a></li>
-    <li><a class="dropdown-item" href="../articles/svytmle-simulation.html">Quickstart: survey-TMLE on a simulated complex survey</a></li>
-  </ul>
-</li>
+<li class="active nav-item"><a class="nav-link" href="../articles/index.html">Articles</a></li>
 <li class="nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
       </ul>
 <ul class="navbar-nav">
@@ -61,7 +51,7 @@
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
 
-      <h1>NHANES application: food insecurity and depression</h1>
+      <h1>Food insecurity and depression in the earlier NHANES study</h1>
             
       
       <small class="dont-index">Source: <a href="https://github.com/ehsanx/svytmle/blob/HEAD/vignettes/nhanes-E2-food-insecurity-depression.Rmd" class="external-link"><code>vignettes/nhanes-E2-food-insecurity-depression.Rmd</code></a></small>
@@ -70,46 +60,31 @@
 
     
     
-<p>A worked NHANES application: <strong>food insecurity</strong> (HFSSM
-adult scale, ≥ 3 affirmatives) and <strong>depression</strong> (PHQ-9 ≥
-10) among adults aged ≥ 20, pooling six cycles (2007–2018; MEC weights
-<code>WTMEC2YR / 6</code>). Analytic domain n = 29,359; 184 PSUs in 90
-strata (design df = 94). Exposure prevalence 19.7% and outcome
-prevalence 9.2% in the analytic sample (unweighted; survey-weighted:
-14.9% and 8.1% — food insecurity is strongly over-represented in the
-unweighted sample, which is part of the E2 story below).</p>
-<p>Adjustment covariates: age, sex, race/ethnicity, education, family
-income (PIR), cycle, marital status, household size, insurance, BMI, and
-smoking.</p>
-<div class="section level2">
-<h2 id="running-the-analysis">Running the analysis<a class="anchor" aria-label="anchor" href="#running-the-analysis"></a>
-</h2>
-<p>Build <code>E2_imputed.rds</code> with the companion preprocessing
-pipeline (<a href="https://github.com/ehsanx/Survey-TMLE-codes" class="external-link uri">https://github.com/ehsanx/Survey-TMLE-codes</a>,
-<code>nhanes/R/00–02</code>), then:</p>
-<div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/ehsanx/svytmle" class="external-link">svytmle</a></span><span class="op">)</span></span>
-<span><span class="va">obs</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/readRDS.html" class="external-link">readRDS</a></span><span class="op">(</span><span class="st">"nhanes/analytic/E2_imputed.rds"</span><span class="op">)</span></span>
-<span><span class="va">des</span> <span class="op">&lt;-</span> <span class="fu">survey</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/survey/man/svydesign.html" class="external-link">svydesign</a></span><span class="op">(</span>ids <span class="op">=</span> <span class="op">~</span><span class="va">SDMVPSU</span>, strata <span class="op">=</span> <span class="op">~</span><span class="va">SDMVSTRA</span>,</span>
-<span>                         weights <span class="op">=</span> <span class="op">~</span><span class="va">WTMEC_POOLED</span>, data <span class="op">=</span> <span class="va">obs</span>, nest <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">20260607</span><span class="op">)</span></span>
-<span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/svytmle.html">svytmle</a></span><span class="op">(</span><span class="va">des</span>, outcome <span class="op">=</span> <span class="st">"Y"</span>, treatment <span class="op">=</span> <span class="st">"A"</span>,</span>
-<span>               covariates <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/attr.html" class="external-link">attr</a></span><span class="op">(</span><span class="va">obs</span>, <span class="st">"covs"</span><span class="op">)</span>,</span>
-<span>               subset <span class="op">=</span> <span class="op">~</span> <span class="va">inpop</span>, arms <span class="op">=</span> <span class="st">"all"</span><span class="op">)</span></span>
-<span><span class="va">fit</span><span class="op">$</span><span class="va">results</span></span></code></pre></div>
-</div>
-<div class="section level2">
-<h2 id="results">Results<a class="anchor" aria-label="anchor" href="#results"></a>
-</h2>
-<table class="table">
-<caption>E2, five arms (single-imputation).</caption>
+<p>This example examines the association between food insecurity and
+depressive symptoms. Its five-arm table compares weighting in estimation
+and variance.</p>
+<div class="section level3">
+<h3 id="archived-single-imputation-estimates">Archived single-imputation estimates<a class="anchor" aria-label="anchor" href="#archived-single-imputation-estimates"></a>
+</h3>
+<p>The table reproduces the July 2026 ARC analysis for the <a href="https://arxiv.org/abs/2606.30918v2" class="external-link">earlier preprint</a>.
+Estimates and intervals are prevalence differences on the proportion
+scale.</p>
+<table style="width:100%;" class="table">
+<colgroup>
+<col width="23%">
+<col width="13%">
+<col width="10%">
+<col width="10%">
+<col width="10%">
+<col width="31%">
+</colgroup>
 <thead><tr class="header">
-<th align="left">method</th>
-<th align="right">b</th>
-<th align="right">se</th>
-<th align="right">lcl</th>
-<th align="right">ucl</th>
-<th align="right">df</th>
+<th align="left">Method</th>
+<th align="right">Estimate</th>
+<th align="right">SE</th>
+<th align="right">Lower</th>
+<th align="right">Upper</th>
+<th align="right">Design / residual df</th>
 </tr></thead>
 <tbody>
 <tr class="odd">
@@ -154,38 +129,17 @@ pipeline (<a href="https://github.com/ehsanx/Survey-TMLE-codes" class="external-
 </tr>
 </tbody>
 </table>
-<p>The table is the single-imputation preview shipped with the package.
-The Fully-Aware-CV arm fits its nuisances unweighted on this real-data
-domain, like the primary arm.</p>
-<p><strong>Reading it:</strong> every arm excludes zero, but the
-<em>magnitude</em> depends on the design. The unweighted Non-Aware
-analysis gives a smaller risk difference (0.074) than the weighted arms
-(0.097 single-fit; 0.091 cross-fitted): an unweighted analysis describes
-the sample’s mix of respondents rather than the U.S. adult population,
-and here that distinction changes <em>how large</em> the estimated
-effect is, not whether its interval excludes zero. In this example the
-cross-fitted interval is narrower than the single-fit design-aware one
-(SE 0.0081 vs 0.0117); that is a feature of these data, not a general
-property of cross-fitting.</p>
+<p>The July driver completed covariates with one imputation and seed
+20260607, then fitted all arms with seed 20261607. The local example
+pipeline had previously used a cached completion and fitting seed
+20260607. The <a href="https://github.com/ehsanx/Survey-TMLE-codes/blob/1c585da/results/local_preview_summary.csv" class="external-link">archived
+July table</a> and <a href="https://github.com/ehsanx/Survey-TMLE-codes/blob/1c585da/nhanes/sensitivity/R06_mi/run.R" class="external-link">R06
+driver</a> document the published run. The older study also provides <a href="https://github.com/ehsanx/Survey-TMLE-codes" class="external-link">preparation and
+analysis code</a>.</p>
+<p>For the current package workflow, see the <a href="nhanes-paired-sleep.html">2015–2018 paired-stratum
+analysis</a>.</p>
 </div>
-<div class="section level2">
-<h2 id="caveats">Caveats<a class="anchor" aria-label="anchor" href="#caveats"></a>
-</h2>
-<ul>
-<li>Single-imputation preview numbers. In the arXiv preprint’s headline
-analysis (Karim, 2026, v2, Table 3; m = 40 imputations) the primary
-cross-fitted estimate is 0.087 (0.070 to 0.103), still clearly
-positive.</li>
-<li>BMI is adjusted as a confounder; treating it instead as a potential
-mediator and omitting it is a natural sensitivity analysis. The preprint
-reports E2 as stable across its alternative adjustment sets (its Table
-4).</li>
-<li>Illustration of the estimator, not a substantive epidemiologic
-claim.</li>
-</ul>
-</div>
-  </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
-    </nav></aside>
+  </main>
 </div>
 
 

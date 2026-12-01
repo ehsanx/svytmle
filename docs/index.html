@@ -22,7 +22,7 @@
 
     <a class="navbar-brand me-2" href="index.html">svytmle</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.3</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.4</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -32,17 +32,7 @@
     <div id="navbar" class="collapse navbar-collapse ms-3">
       <ul class="navbar-nav me-auto">
 <li class="nav-item"><a class="nav-link" href="reference/index.html">Reference</a></li>
-<li class="nav-item dropdown">
-  <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
-<li><a class="dropdown-item" href="articles/nhanes-E1-sleep-obesity.html">NHANES application: short sleep and obesity</a></li>
-    <li><a class="dropdown-item" href="articles/nhanes-E2-food-insecurity-depression.html">NHANES application: food insecurity and depression</a></li>
-    <li><a class="dropdown-item" href="articles/nhanes-E3-ecig-hypertension.html">NHANES application: e-cigarette use and hypertension</a></li>
-    <li><a class="dropdown-item" href="articles/nhanes-E4-gdm-hypertension.html">NHANES application: gestational diabetes history and hypertension</a></li>
-    <li><a class="dropdown-item" href="articles/svytmle-overview.html">svytmle overview: ATE, relative effects, MI, AIPW, and replicate weights</a></li>
-    <li><a class="dropdown-item" href="articles/svytmle-simulation.html">Quickstart: survey-TMLE on a simulated complex survey</a></li>
-  </ul>
-</li>
+<li class="nav-item"><a class="nav-link" href="articles/index.html">Articles</a></li>
 <li class="nav-item"><a class="nav-link" href="news/index.html">Changelog</a></li>
       </ul>
 <ul class="navbar-nav">
@@ -62,7 +52,7 @@
 </h1></div>
 <p><a href="https://www.gnu.org/licenses/gpl-3.0" class="external-link"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="License: GPL v3"></a> <a href="https://www.r-project.org/" class="external-link"><img src="https://img.shields.io/badge/R-%E2%89%A5%204.1-276DC3.svg" alt="R"></a></p>
 <p><strong>Survey-weighted, cross-fitted TMLE of the population average treatment effect (ATE) for complex survey data.</strong></p>
-<p><code><a href="reference/svytmle.html">svytmle()</a></code> takes a <code><a href="https://rdrr.io/pkg/survey/man/svydesign.html" class="external-link">survey::svydesign</a></code> plus an outcome / treatment / covariate specification and returns the population ATE (risk difference). The nuisance models are cross-fitted on folds of whole first-stage sampling units (PSUs) within strata. The standard error is the stratified ultimate-cluster linearization variance, without a first-stage finite-population correction, and the confidence interval uses a Student-<em>t</em> reference on the design degrees of freedom (#PSUs − #strata). The function accepts the stratified, multistage, unequally weighted designs of real surveys (NHANES, BRFSS, NHIS, …); <a href="#scope-and-theory">Scope and theory</a> explains which settings have established theoretical results.</p>
+<p><code><a href="reference/svytmle.html">svytmle()</a></code> takes a <code><a href="https://rdrr.io/pkg/survey/man/svydesign.html" class="external-link">survey::svydesign</a></code> plus an outcome / treatment / covariate specification and returns a standardized contrast (a risk difference for binary outcomes). A causal interpretation requires identification assumptions. The nuisance models are cross-fitted on folds of whole first-stage sampling units (PSUs) within strata. The standard error is the stratified ultimate-cluster linearization variance, without a first-stage finite-population correction, and the confidence interval uses a Student-<em>t</em> reference on the design degrees of freedom (#PSUs − #strata). The function accepts the stratified, multistage, unequally weighted designs of real surveys (NHANES, BRFSS, NHIS, …); <a href="#scope-and-theory">Scope and theory</a> explains which settings have established theoretical results.</p>
 <div class="section level2">
 <h2 id="how-the-estimator-works">How the estimator works<a class="anchor" aria-label="anchor" href="#how-the-estimator-works"></a>
 </h2>
@@ -92,9 +82,11 @@
 <li>
 <strong>Established results.</strong> A separate methods paper (Karim, 2026, <em>Finite-population inference for cross-fitted estimators of treatment contrasts in stratified multistage surveys</em>, arXiv:2610.36402) gives sufficient conditions under which the cross-fitted AIPW estimator, and a pooled-targeting TMLE variant, are asymptotically normal under the joint model–design law (population generation and sampling) about a finite-population contrast: the census average of the AIPW estimating function at the true nuisance functions. The conditions include first-stage stratified simple random sampling of PSUs without replacement, a fixed number of whole-PSU folds with exactly equal within-stratum shares, a model for how the clusters are generated, and convergence-rate conditions on the nuisance estimators. Under them the ultimate-cluster variance is consistent for a with-replacement variance that is at least the without-replacement design variance.</li>
 <li>
-<strong>Where the package differs.</strong> The automatic folds are exactly balanced only when the number of folds divides every stratum’s PSU count, so in general they are outside that exact-balance result.</li>
+<strong>One PSU per sampling stratum.</strong> The <a href="https://github.com/ehsanx/svytmle3/tree/c51c76f" class="external-link">paired-stratum manuscript</a> treats whole-block holdout and the paired variance at fitted scores. It requires a prespecified pairing and assumptions about the masked units and final weights for its NHANES application.</li>
 <li>
-<strong>What the paper’s numerical work covers.</strong> Its simulations used an independent implementation, not this package. Its application used <code>svytmle</code> 0.1.2 (commit <code>5534234</code>); the paper’s reproduction materials (<a href="https://github.com/ehsanx/svycf-reproducibility/releases/tag/v1.1.1" class="external-link">svycf-reproducibility v1.1.1</a>) include that exact build.</li>
+<strong>Where the package differs from the equal-allocation design.</strong> The automatic folds are exactly balanced only when the number of folds divides every stratum’s PSU count, so in general they are outside that exact-balance result.</li>
+<li>
+<strong>Numerical work for the finite-population paper (arXiv:2610.36402).</strong> Its simulations used an independent implementation, not this package. Its application used <code>svytmle</code> 0.1.2 (commit <code>5534234</code>); the paper’s reproduction materials (<a href="https://github.com/ehsanx/svycf-reproducibility/releases/tag/v1.1.1" class="external-link">svycf-reproducibility v1.1.1</a>) include that exact build.</li>
 <li>
 <strong>Other features</strong> — unequal-probability selection of PSUs within strata, replicate-weight designs and variance, domain analyses, multiple imputation, risk and odds ratios, continuous outcomes, and the single-fit and other comparison arms — are implemented but not covered by that result. This neither establishes nor rules out their validity.</li>
 </ul>
@@ -165,8 +157,12 @@
 <td>A worked example on the built-in simulation DGP (known truth).</td>
 </tr>
 <tr>
+<td><a href="https://ehsanx.github.io/svytmle/articles/nhanes-paired-sleep.html">Paired-stratum sleep study</a></td>
+<td>Current manuscript. The 2015–2018 measured-domain association was +2.80 points (nominal 95% interval −0.60 to +6.20).</td>
+</tr>
+<tr>
 <td><code>nhanes-E1-sleep-obesity</code></td>
-<td>Short sleep → obesity (a stable, well-overlapped example).</td>
+<td>Earlier six-cycle short sleep and obesity analysis.</td>
 </tr>
 <tr>
 <td><code>nhanes-E2-food-insecurity-depression</code></td>
@@ -182,7 +178,8 @@
 </tr>
 </tbody>
 </table>
-<p>The NHANES vignettes are precomputed (CRAN-safe) and show how to rebuild the analytic frames from public NHANES files via <code>nhanesA</code>.</p>
+<p>The paired-stratum article links the paper’s frozen preprocessing and fit. The four earlier examples display the archived July single-imputation tables. For the e-cigarette example, replaying the July estimator seed reproduced all five rows. <a href="SESSIONINFO.html">Reproducibility environments and verification</a></p>
+<p>The <a href="https://github.com/ehsanx/svytmle3/tree/c51c76f" class="external-link">current manuscript</a> pins version 0.1.3.9000 at <code>859d5b2</code>. Version 0.1.4 can report outcome and propensity ensemble weights by outer fold (<code>return_learner_weights = TRUE</code>). To label an observational contrast, use <code>print(fit, estimand_label = "standardized prevalence difference")</code>.</p>
 </div>
 <div class="section level2">
 <h2 id="reproducibility">Reproducibility<a class="anchor" aria-label="anchor" href="#reproducibility"></a>

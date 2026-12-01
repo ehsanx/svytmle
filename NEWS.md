@@ -1,3 +1,10 @@
+# svytmle 0.1.4
+
+* Cross-fitted TMLE can return the original SuperLearner coefficients for each outer fold and nuisance regression. Use `return_learner_weights = TRUE`. The new `estimand_label` argument to `print()` can label an adjusted association.
+* A supplied full-design split can verify the fold rule even when a PSU contains no sampled domain members. The variance retains the zero contribution. The help distinguishes sampled counts, population counts and design degrees of freedom.
+* The new 2015–2018 NHANES vignette reproduces the manuscript configuration. Its archived analysis stays pinned to `859d5b2`. Existing fold rules, defaults, comparison arms and estimands remain available.
+* The earlier e-cigarette example's July ARC table uses estimator seed 20261607. Using it with the corrected engine reproduces all five rows; seed 20260607 reproduces the older local configuration. Simulation reference fixtures now use the corrected independent engine. The equivalence notes document both checks.
+
 # svytmle 0.1.3.9000 (development, branch `contract-alignment`; not a release)
 
 Alignment with a draft theory for designs that draw one PSU per stratum (the

@@ -81,7 +81,7 @@ test_that("the variance of a subpopulation is computed on the full design", {
       st  <- tapply(o$stratum[keep], paste(o$stratum, o$psu)[keep], function(x) x[1])
       expect_equal(v_other, sum(tapply(tot, st, function(t) (t[1] - t[2])^2)), tolerance = 1e-12)
       expect_false(fit$scope$covered)
-      expect_match(paste(fit$scope$why_not, collapse = " "), "no member of the subpopulation")
+      expect_match(paste(fit$scope$why_not, collapse = " "), "fold assignment of every design PSU")
       expect_identical(ai$df, 29L)                   # survey's count: PSUs with members minus strata
     } else {
       expect_identical(ai$df, 30L)

@@ -1,5 +1,21 @@
 # svytmle — publish checklist (dev note, not shipped)
 
+The 0.1.4 candidate is on `codex/manuscript-package` with the generated site in `docs/` for review. The manuscript reproduction archive stays at `859d5b2`. The release, repository visibility and site deployment are separate maintainer decisions after review.
+
+## Reproduce the 0.1.4 review checks
+
+* Build the source archive with `R CMD build .`, then run `R CMD check svytmle_0.1.4.tar.gz`. The full check includes the PDF manual and rebuilds the seven vignettes.
+* To include legacy fixtures and the older E3 application, set `NOT_CRAN=true`, `SVYTMLE_EXTENDED=1` and `SVYTMLE_NHANES_DIR` to the earlier survey-tmle2 checkout before running `testthat::test_local()`. The installed equivalence notes explain how to compare all 20 published rows with the July ARC output.
+* To replay the current manuscript checks, install this candidate into a separate R library with the manuscript dependencies and `ranger`. From the root of the manuscript checkout at `c51c76f`, run the following command, substituting three local paths. It checks the primary and forest estimates against the manuscript, plus the fold assignments and forest coefficients.
+
+  ```sh
+  Rscript /path/to/svytmle/dev/check-paired-paper.R /path/to/Nhanes/raw /path/to/candidate-library estimate
+  ```
+
+* Build the review site with `pkgdown::build_site()` in the package checkout. Open `docs/index.html` for the site and `docs/articles/nhanes-paired-sleep.html` for the current paper's example.
+
+## Historical checklist for 0.1.0
+
 Status as of 2026-06-26: **CRAN-clean** (`R CMD check` 0 errors / 0 warnings / 0 notes),
 bitwise-validated against the paper engine, all methodology present (incl. the S35/S36
 benchmarks `variance_methods()` / `benchmark_compute()`), docs reframed to a general-purpose

@@ -1,81 +1,25 @@
 ---
-title: "NHANES application: gestational diabetes history and hypertension"
+title: "Gestational diabetes history and hypertension in the earlier NHANES study"
 output: rmarkdown::html_vignette
 vignette: >
-  %\VignetteIndexEntry{NHANES application: gestational diabetes history and hypertension}
+  %\VignetteIndexEntry{Gestational diabetes history and hypertension in the earlier NHANES study}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---
 
-```{r, include = FALSE}
-knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
-prev <- read.csv(system.file("extdata", "nhanes_five_arm_preview.csv",
-                             package = "svytmle"))
+The domain comprises women eligible for the gestational diabetes history analysis. The older study examined how sparse exposed groups and propensity truncation affect this estimate.
+
+### Archived single-imputation estimates
+
+The table reproduces the July 2026 ARC analysis for the [earlier preprint](https://arxiv.org/abs/2606.30918v2). Estimates and intervals are prevalence differences on the proportion scale.
+
+```{r, echo=FALSE}
+tab <- read.csv(system.file("extdata", "nhanes_five_arm_preview.csv", package = "svytmle"))
+knitr::kable(tab[tab$example == "E4", c("method", "b", "se", "lcl", "ucl", "df")],
+             col.names = c("Method", "Estimate", "SE", "Lower", "Upper", "Design / residual df"),
+             digits = 4, row.names = FALSE)
 ```
 
-A worked NHANES application, a deliberately **causally re-specified**
-version of a published example: **history of gestational diabetes** (GDM) and
-**hypertension** among ever-pregnant, non-diabetic women aged ≥ 20,
-pooling six cycles (2007–2018). Analytic domain n = 10,956; 184 PSUs in
-90 strata (design df = 94). The exposure is **rare** (6.2% unweighted,
-6.6% weighted), which makes this the overlap-limited example; outcome
-prevalence 51.0% (47.6% weighted).
+The July driver completed covariates with one imputation and seed 20260607, then fitted all arms with seed 20261607. The local example pipeline had previously used a cached completion and fitting seed 20260607. The [archived July table](https://github.com/ehsanx/Survey-TMLE-codes/blob/1c585da/results/local_preview_summary.csv) and [R06 driver](https://github.com/ehsanx/Survey-TMLE-codes/blob/1c585da/nhanes/sensitivity/R06_mi/run.R) document the published run. The older study also provides [preparation and analysis code](https://github.com/ehsanx/Survey-TMLE-codes).
 
-Re-specifying means the adjustment set was rebuilt on causal grounds: age,
-race/ethnicity, education, PIR, cycle, parity and reproductive history
-(number of pregnancies, age at first birth, menopause), family history of
-diabetes, smoking, and BMI — while *excluding* subsequent diabetes (a
-mediator; used only as a cohort exclusion), antihypertensive medication
-(part of the outcome definition), prevalent CVD (a collider), and
-metabolic labs (mediators). BMI is retained as a *proxy* for unmeasured
-pre-pregnancy adiposity (see the caveats).
-
-## Running the analysis
-
-Build `E4_imputed.rds` with the companion preprocessing pipeline
-(<https://github.com/ehsanx/Survey-TMLE-codes>, `nhanes/R/00–02`), then:
-
-```{r, eval = FALSE}
-library(svytmle)
-obs <- readRDS("nhanes/analytic/E4_imputed.rds")
-des <- survey::svydesign(ids = ~SDMVPSU, strata = ~SDMVSTRA,
-                         weights = ~WTMEC_POOLED, data = obs, nest = TRUE)
-set.seed(20260607)
-fit <- svytmle(des, outcome = "Y", treatment = "A",
-               covariates = attr(obs, "covs"),
-               subset = ~ inpop, arms = "all")
-fit$results
-summary(fit)   # note the out-of-fold propensity range
-```
-
-## Results
-
-```{r, echo = FALSE}
-knitr::kable(prev[prev$example == "E4", -(1:2)], row.names = FALSE,
-             caption = "E4, five arms (single-imputation).")
-```
-
-The table is the single-imputation preview shipped with the package. The
-Fully-Aware-CV arm fits its nuisances unweighted on this real-data domain,
-like the primary arm.
-
-**Reading it:** null in every arm — the re-specified adjustment set does not
-support an association in these data. The cross-fitted and internal-CV
-arms give smaller point estimates (about 0.015) than the single-fit arms
-(about 0.028–0.030). The exposure is rare, so the 0.05 propensity floor
-matters here: in the arXiv preprint's analysis the single-fit propensities
-reach about 0.003, and about 21% of the weighted exposed mass lies below
-the floor (3–4% in E2 and E3), so the primary estimate is read as an
-overlap-restricted ATE. `summary(fit)` reports the fitted and out-of-fold
-propensity ranges; report them alongside the estimate.
-
-## Caveats
-
-* Single-imputation preview numbers. In the arXiv preprint's headline
-  analysis (Karim, 2026, v2, Table 3; m = 40 imputations) the primary
-  cross-fitted estimate is 0.014 (−0.033 to 0.061), also null. E4 has the
-  highest covariate missingness (~29% incomplete).
-* BMI here is *measured at interview*, a proxy for pre-pregnancy
-  adiposity that may be partly a mediator; the preprint reports E4 as
-  stable across its alternative adjustment sets (its Table 4).
-* Illustration of the estimator, not a substantive epidemiologic claim.
+For the current package workflow, see the [2015–2018 paired-stratum analysis](nhanes-paired-sleep.html).

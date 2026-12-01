@@ -82,7 +82,7 @@
 # from pairs of blocks. In the design object a PSU is a block and a stratum is a
 # pair. `covered = TRUE` describes the COMPUTATION only.
 .theory_scope <- function(info, fold_tab, strata_all, cluster_all, inpop, family, variance,
-                          tmle_internal, targeting) {
+                          tmle_internal, targeting, supplied_folds = NULL) {
   why <- character(0); notes <- character(0)
   if (!identical(family, "binomial"))
     why <- c(why, "the outcome is continuous (family = \"gaussian\"); the result is for an outcome in [0, 1] fitted and clipped as a probability")
@@ -93,11 +93,24 @@
   per_all <- table(psu_all$s)
   if (any(per_all != 2L))
     why <- c(why, paste0(sum(per_all != 2L), " stratum/strata of the design hold other than two PSUs; the variance estimator of the result is a sum over pairs"))
+  fold_assignment_known <- TRUE
   if (!is.null(inpop) && !all(inpop)) {
     in_dom <- unique(paste(as.character(strata_all)[inpop], as.character(cluster_all)[inpop], sep = "\r"))
     n_empty <- nrow(psu_all) - length(in_dom)
-    if (n_empty > 0L)
-      why <- c(why, paste0(n_empty, " PSU(s) of the design hold no member of the subpopulation; the statement for a subpopulation requires at least one in every PSU"))
+    if (n_empty > 0L) {
+      notes <- c(notes, paste0(n_empty, " design PSU(s) have zero sampled domain members and contribute zero ",
+                               "to the paired variance. The theorem conditions on positive population domain counts."))
+      if (inherits(supplied_folds, "svytmle")) supplied_folds <- supplied_folds$folds
+      key <- paste(psu_all$s, psu_all$c, sep = "\r")
+      ix <- match(key, paste(supplied_folds$stratum, supplied_folds$psu, sep = "\r"))
+      if (!anyNA(ix) && length(unique(supplied_folds$fold[ix])) == info$V_used) {
+        fold_tab <- supplied_folds[ix, c("stratum", "psu", "fold"), drop = FALSE]
+        fold_tab$fold <- as.integer(fold_tab$fold)
+      } else {
+        fold_assignment_known <- FALSE
+        why <- c(why, "The fold assignment of every design PSU cannot be verified from the analysed rows; supply a full-design fold table.")
+      }
+    }
   }
   # which rule do the realized folds follow?
   per_str <- split(fold_tab$fold, as.character(fold_tab$stratum))
@@ -111,7 +124,7 @@
     if (length(unique(as.integer(strata_per_fold))) == 1L) rule <- "W"
     else why <- c(why, "whole strata are held out, but the folds hold unequal numbers of strata; rule (W) has equal folds")
   }
-  if (is.na(rule) && !any(grepl("unequal numbers of strata", why)))
+  if (is.na(rule) && fold_assignment_known && !any(grepl("unequal numbers of strata", why)))
     why <- c(why, "the realized folds are neither rule (S) (two folds, one PSU of every two-PSU stratum in each) nor rule (W) (whole two-PSU strata in equal folds)")
   if (!identical(info$V_requested, info$V_used))
     why <- c(why, paste0("the number of folds was changed from the ", info$V_requested, " requested to ", info$V_used,

@@ -7,7 +7,7 @@
 effect (ATE) for complex survey data.**
 
 `svytmle()` takes a `survey::svydesign` plus an outcome / treatment /
-covariate specification and returns the population ATE (risk difference). The
+covariate specification and returns a standardized contrast (a risk difference for binary outcomes). A causal interpretation requires identification assumptions. The
 nuisance models are cross-fitted on folds of whole first-stage sampling units
 (PSUs) within strata. The standard error is the stratified ultimate-cluster
 linearization variance, without a first-stage finite-population correction,
@@ -73,10 +73,11 @@ or option does not establish valid inference for it.
   convergence-rate conditions on the nuisance estimators. Under them the
   ultimate-cluster variance is consistent for a with-replacement variance
   that is at least the without-replacement design variance.
-- **Where the package differs.** The automatic folds are exactly balanced
+- **One PSU per sampling stratum.** The [paired-stratum manuscript](https://github.com/ehsanx/svytmle3/tree/c51c76f) treats whole-block holdout and the paired variance at fitted scores. It requires a prespecified pairing and assumptions about the masked units and final weights for its NHANES application.
+- **Where the package differs from the equal-allocation design.** The automatic folds are exactly balanced
   only when the number of folds divides every stratum's PSU count, so in
   general they are outside that exact-balance result.
-- **What the paper's numerical work covers.** Its simulations used an
+- **Numerical work for the finite-population paper (arXiv:2610.36402).** Its simulations used an
   independent implementation, not this package. Its application used
   `svytmle` 0.1.2 (commit `5534234`); the paper's reproduction materials
   ([svycf-reproducibility v1.1.1](https://github.com/ehsanx/svycf-reproducibility/releases/tag/v1.1.1))
@@ -158,13 +159,15 @@ benchmark_compute(des, "Y", "A", covariates)              # per-estimator wall/C
 | Vignette | Content |
 |---|---|
 | `svytmle-simulation` | A worked example on the built-in simulation DGP (known truth). |
-| `nhanes-E1-sleep-obesity` | Short sleep → obesity (a stable, well-overlapped example). |
+| [Paired-stratum sleep study](https://ehsanx.github.io/svytmle/articles/nhanes-paired-sleep.html) | Current manuscript. The 2015–2018 measured-domain association was +2.80 points (nominal 95% interval −0.60 to +6.20). |
+| `nhanes-E1-sleep-obesity` | Earlier six-cycle short sleep and obesity analysis. |
 | `nhanes-E2-food-insecurity-depression` | Food insecurity → depression (weights change the magnitude). |
 | `nhanes-E3-ecig-hypertension` | E-cigarettes → hypertension (significance changes at the weighting step). |
 | `nhanes-E4-gdm-hypertension` | GDM history → hypertension (rare exposure; the truncation floor binds). |
 
-The NHANES vignettes are precomputed (CRAN-safe) and show how to rebuild the
-analytic frames from public NHANES files via `nhanesA`.
+The paired-stratum article links the paper's frozen preprocessing and fit. The four earlier examples display the archived July single-imputation tables. For the e-cigarette example, replaying the July estimator seed reproduced all five rows. [Reproducibility environments and verification](SESSIONINFO.md)
+
+The [current manuscript](https://github.com/ehsanx/svytmle3/tree/c51c76f) pins version 0.1.3.9000 at `859d5b2`. Version 0.1.4 can report outcome and propensity ensemble weights by outer fold (`return_learner_weights = TRUE`). To label an observational contrast, use `print(fit, estimand_label = "standardized prevalence difference")`.
 
 ## Reproducibility
 

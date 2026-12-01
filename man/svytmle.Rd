@@ -26,7 +26,8 @@ svytmle(
   aipw = FALSE,
   return_oof = FALSE,
   fold_disagreement = FALSE,
-  rare_level_min = 0
+  rare_level_min = 0,
+  return_learner_weights = FALSE
 )
 }
 \arguments{
@@ -153,6 +154,10 @@ are complete.}
 positive, a warning is given if a level of a categorical covariate has
 fewer than this many persons in the training data of a fold. The counts
 are returned in \verb{$level_counts} whatever the value.}
+
+\item{return_learner_weights}{If TRUE, return \verb{$learner_weights}, one row per outer fold,
+regression (outcome or propensity), and SuperLearner candidate, including zero weights.
+These ensemble coefficients come from the original fits and require no refitting.}
 }
 \value{
 An object of class \code{svytmle}: a list whose main element
@@ -395,8 +400,16 @@ fits estimate, which bears on an assumption and not on the computation;
 \item propensities truncated at \code{g_bound} and outcome fits clipped at 0.001
 before one pooled targeting step, and no clipping after it;
 \item the variance on the full design, also for a subpopulation selected with
-\code{subset} of which every PSU holds at least one member.
+\code{subset}. An empty sampled PSU contributes zero. To verify its fold, supply the
+assignment for all design PSUs. The domain result conditions on positive \emph{population}
+counts in the true blocks. Those counts are unobserved. Design degrees of freedom
+use PSUs with analysed rows, so an empty unit can reduce the reported degrees of freedom.
 }
+
+For a standardized association, use
+\code{print(fit, estimand_label = "standardized prevalence difference")}.
+This changes the printed heading only. For two folds, the RMS values in
+\code{fold_disagreement} equal half the corresponding between-fit distances.
 
 The \code{scope} element of a fit says whether a call was of this kind
 (\code{scope$covered}) and, if not, why not (\code{scope$why_not}). It describes the

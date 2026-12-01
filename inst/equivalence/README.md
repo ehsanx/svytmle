@@ -1,44 +1,19 @@
-# svytmle equivalence gates
+# Reproducing the three NHANES analyses
 
-These scripts check **numerical equivalence between the package and the
-as-run pipeline of the arXiv preprint** Karim (2026), arXiv:2606.30918
-(the reference implementation in the `survey-tmle2` working repository /
-the public [Survey-TMLE-codes](https://github.com/ehsanx/Survey-TMLE-codes)
-mirror, whose `R/estimators.R` is byte-identical). The testthat suite
-re-checks the simulation comparison against frozen fixtures when run
-outside CRAN; NEWS for 0.1.2 records a later environment in which the
-`SL.glm` fixture no longer matched. Agreement with the reference
-implementation checks the port; it does not establish the estimator's
-statistical properties.
-
-| Script | What it checks | Needs |
+| Analysis | Inputs and fit | Numerical record |
 |---|---|---|
-| `equiv_sim.R` | Gate (b): on a fixed-seed simulated draw, `svytmle(arms="all")` is **bitwise identical** to the reference `run_estimators()` (all five arms: b, se, df, CI, diagnostics; plus the DGP port). | the `survey-tmle2` repo (`SVYTMLE_REF`) |
-| `equiv_nhanes.R` | Gate (a): with seed 20260607 and the default library, the package reproduces the locked five-arm NHANES preview (E1–E4) at quoted 4-dp precision for the primary Fully-Aware-CF row + the FA/PA/NA rows; full-precision deltas vs the locked RDS reported per arm; per-example package fits saved. The CV comparison row is report-only (see below). | `SVYTMLE_REF` + the NHANES analytic frames (~1–3 h) |
-| `equiv_nhanes_oldcv.R` | The provenance of the one documented exception: the locked preview (2026-06-07) predates the reference engine's CV-arm refinement (commit `86c9f81`, 2026-06-08: CV nuisances fit UNWEIGHTED on real-data domains). This script reruns E3 with the pre-fix engine text (commit `c49e08f`) and shows it reproduces the locked preview **including the CV row** — so the main gate's CV delta is engine history, not a package bug. | `SVYTMLE_REF` with git history |
-| `make_fixtures.R` | Regenerates the frozen reference fixtures used by `tests/testthat/test-equivalence.R` (runs the reference, not the package). | `SVYTMLE_REF` |
+| Current sleep–obesity manuscript | 2015–2018, 10,393 measured adults, two strict split-pair folds, survey-weighted training and a pooled targeting step | +2.80 percentage points (SE 1.66). The post hoc forest library gives +2.56 (SE 1.70). The [paper](https://github.com/ehsanx/svytmle3/tree/c51c76f) pins 0.1.3.9000 at `859d5b2`. |
+| Older preprint's published single-imputation table | July 2026 ARC J2 job, one completion from the analysis frame using MICE seed 20260607. The R06 function sets the estimator seed to 20260607 + 1000 × imputation index, i.e. 20261607 for the single draw. | E3 cross-fitted +4.23 points, interval +0.18 to +8.27. All 20 shipped summary rows come from the ARC single-imputation summary. The 40-imputation results are separate. |
+| Older local package example | Cached `E3_imputed.rds`, estimator seed 20260607, 10,736 adults, all five arms and the unweighted default library | Under the corrected local reference engine, cross-fitted +2.58 points. The June source object behind the former preview instead gave +3.77 with the earlier engine. |
 
-(Additional developer scratch scripts live in `tools/dev/`, which is not
-shipped in the built package.)
+On 2 July, reference commit `77e62e8` replaced the preview CSV with the J2 results and retained the June E3 per-example RDS. Comparing a local call against that CSV mixed analysis specifications. The ARC manifest records R 4.4.0, SuperLearner 2.0.40, survey 4.5 and glmnet 5.0. The local comparison uses R 4.5.1, SuperLearner 2.0.29, survey 4.4-8 and glmnet 4.1-10. A change in the seed can affect every arm's learners, and changing a preceding arm can change where later fits start in the random-number stream. For E3 we reconstructed the July completion and compared every adjustment variable in the domain with the local cached frame. All values matched. With those data and the corrected engine fixed locally, changing only the estimator seed from 20260607 to 20261607 moved the cross-fitted estimate from 0.02583450 to 0.04226917. All five July estimates, SEs, interval endpoints and degrees of freedom reproduced at the published precision, including the CV arm. The other environment differences were not needed to explain the observed E3 discrepancy.
 
-Reports are written to `dev/equivalence/` (`equivalence_report_*.md`,
-build-ignored). Policy: **any gated mismatch is a must-fix in the
-package — tolerances are never widened.** The single CV-row exception is
-deliberate, documented above, and backed by the old-engine
-reproduction — matching the locked CV row would mean reproducing the
-superseded estimator.
+## Run the checks
 
-Environment note: the gates were run in June 2026 under the same local environment
-that produced the locked NHANES preview (R 4.5.1; see `SESSIONINFO.md`
-in the source repository), which is what makes bitwise comparison
-meaningful. Under other package versions/BLAS builds, trailing digits
-may differ.
+Install the package under test. Set `SVYTMLE_REF` to the corrected survey-tmle2 checkout (the `codes/estimators.R` Git blob used in validation is `3c92b5bdf7165d35a2f76ae21d73ffadea5d0a4a`). The package and reference use the same completed data, seeds, learner library, weights, execution order and R environment. Only aggregate results are shipped.
 
-Third-party reproduction: `equiv_sim.R` and `make_fixtures.R` accept
-either reference layout via `SVYTMLE_REF` — the maintainer's working
-repo (`codes/*.R`) or the public
-[Survey-TMLE-codes](https://github.com/ehsanx/Survey-TMLE-codes) repo
-(`R/*.R`); the engine files are byte-identical (SHA-256 in
-`R/engine.R`'s header). The NHANES gate additionally needs the analytic
-frames, which are rebuilt from public NHANES files by the public repo's
-`nhanes/R/00–02` pipeline.
+```sh
+Rscript inst/equivalence/equiv_nhanes.R E3
+```
+
+With the J2 archive available, set `SVYTMLE_J2` to its `output/single` directory and invoke the script without arguments to check all 20 published table rows. The original June comparison using `equiv_nhanes_oldcv.R` has a different purpose: it checks June's RDS against its historical engine. The packaged simulation fixtures in `tests/testthat/fixtures` are generated by `make_fixtures.R` using the corrected reference engine. The `ref_v013_contract.rds` fixture independently preserves earlier package behaviour.

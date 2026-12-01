@@ -5,12 +5,12 @@
 <meta charset="utf-8">
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
-<title>NHANES application: short sleep and obesity • svytmle</title>
+<title>Short sleep and obesity in the earlier NHANES study • svytmle</title>
 <script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 <link href="../deps/bootstrap-5.3.1/bootstrap.min.css" rel="stylesheet">
 <script src="../deps/bootstrap-5.3.1/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
-<script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><meta property="og:title" content="NHANES application: short sleep and obesity">
+<script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><meta property="og:title" content="Short sleep and obesity in the earlier NHANES study">
 </head>
 <body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
@@ -20,7 +20,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">svytmle</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.3</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.4</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -30,17 +30,7 @@
     <div id="navbar" class="collapse navbar-collapse ms-3">
       <ul class="navbar-nav me-auto">
 <li class="nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
-<li class="active nav-item dropdown">
-  <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
-<li><a class="dropdown-item" href="../articles/nhanes-E1-sleep-obesity.html">NHANES application: short sleep and obesity</a></li>
-    <li><a class="dropdown-item" href="../articles/nhanes-E2-food-insecurity-depression.html">NHANES application: food insecurity and depression</a></li>
-    <li><a class="dropdown-item" href="../articles/nhanes-E3-ecig-hypertension.html">NHANES application: e-cigarette use and hypertension</a></li>
-    <li><a class="dropdown-item" href="../articles/nhanes-E4-gdm-hypertension.html">NHANES application: gestational diabetes history and hypertension</a></li>
-    <li><a class="dropdown-item" href="../articles/svytmle-overview.html">svytmle overview: ATE, relative effects, MI, AIPW, and replicate weights</a></li>
-    <li><a class="dropdown-item" href="../articles/svytmle-simulation.html">Quickstart: survey-TMLE on a simulated complex survey</a></li>
-  </ul>
-</li>
+<li class="active nav-item"><a class="nav-link" href="../articles/index.html">Articles</a></li>
 <li class="nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
       </ul>
 <ul class="navbar-nav">
@@ -61,7 +51,7 @@
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
 
-      <h1>NHANES application: short sleep and obesity</h1>
+      <h1>Short sleep and obesity in the earlier NHANES study</h1>
             
       
       <small class="dont-index">Source: <a href="https://github.com/ehsanx/svytmle/blob/HEAD/vignettes/nhanes-E1-sleep-obesity.Rmd" class="external-link"><code>vignettes/nhanes-E1-sleep-obesity.Rmd</code></a></small>
@@ -70,67 +60,32 @@
 
     
     
-<p>A worked NHANES application: estimating the association between
-<strong>short sleep</strong> (&lt; 7 h vs healthy 7–9 h) and
-<strong>obesity</strong> (BMI ≥ 30) among adults aged ≥ 20, pooling six
-NHANES cycles (2007–2008 through 2017–2018; MEC weights
-<code>WTMEC2YR / 6</code>). Analytic domain n = 30,983 inside the full
-MEC sample (n = 57,414); 184 PSUs in 90 strata, so the design df are 184
-− 90 = 94. Exposure prevalence 36.6% and outcome prevalence 38.3% in the
-analytic sample (unweighted; survey-weighted: 33.2% and 37.5%).</p>
-<p>Adjustment covariates (one-hot encoded by <code><a href="../reference/svytmle.html">svytmle()</a></code>):
-age, sex, race/ethnicity, education, family income (PIR), cycle,
-smoking, marital status, physical activity, and PHQ-9 depression score
-(a <em>confounder</em> of sleep→obesity here, not a mediator). BMI is
-the outcome, so it is not adjusted for.</p>
-<div class="section level2">
-<h2 id="running-the-analysis">Running the analysis<a class="anchor" aria-label="anchor" href="#running-the-analysis"></a>
-</h2>
-<p>The analytic frame is built from public NHANES files by a
-preprocessing pipeline (not shipped with the package; ~1.4 MB). To build
-it, run scripts <code>00_download_cache.R</code> →
-<code>01_build_analytic.R</code> → <code>02_impute.R</code> of the
-companion code repository (<a href="https://github.com/ehsanx/Survey-TMLE-codes" class="external-link uri">https://github.com/ehsanx/Survey-TMLE-codes</a>,
-<code>nhanes/R/</code>), which pull the raw tables with the
-<code>nhanesA</code> package and produce <code>E1_imputed.rds</code> (a
-single-imputation analytic frame with attributes <code>covs</code> — the
-covariate names — and the domain indicator <code>inpop</code>).</p>
-<div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/ehsanx/svytmle" class="external-link">svytmle</a></span><span class="op">)</span></span>
-<span><span class="va">obs</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/readRDS.html" class="external-link">readRDS</a></span><span class="op">(</span><span class="st">"nhanes/analytic/E1_imputed.rds"</span><span class="op">)</span>   <span class="co"># from the pipeline above</span></span>
-<span><span class="va">des</span> <span class="op">&lt;-</span> <span class="fu">survey</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/survey/man/svydesign.html" class="external-link">svydesign</a></span><span class="op">(</span>ids <span class="op">=</span> <span class="op">~</span><span class="va">SDMVPSU</span>, strata <span class="op">=</span> <span class="op">~</span><span class="va">SDMVSTRA</span>,</span>
-<span>                         weights <span class="op">=</span> <span class="op">~</span><span class="va">WTMEC_POOLED</span>, data <span class="op">=</span> <span class="va">obs</span>, nest <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">20260607</span><span class="op">)</span>        <span class="co"># a reproducible seed</span></span>
-<span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/svytmle.html">svytmle</a></span><span class="op">(</span><span class="va">des</span>,</span>
-<span>               outcome    <span class="op">=</span> <span class="st">"Y"</span>,                  <span class="co"># obesity (BMI &gt;= 30)</span></span>
-<span>               treatment  <span class="op">=</span> <span class="st">"A"</span>,                  <span class="co"># short sleep</span></span>
-<span>               covariates <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/attr.html" class="external-link">attr</a></span><span class="op">(</span><span class="va">obs</span>, <span class="st">"covs"</span><span class="op">)</span>,</span>
-<span>               subset     <span class="op">=</span> <span class="op">~</span> <span class="va">inpop</span>,              <span class="co"># adults &gt;= 20, complete sleep+BMI</span></span>
-<span>               arms       <span class="op">=</span> <span class="st">"all"</span><span class="op">)</span>                <span class="co"># the five design-awareness arms</span></span>
-<span><span class="va">fit</span><span class="op">$</span><span class="va">results</span></span></code></pre></div>
-<p>Note the domain is selected with <code>subset = ~ inpop</code> on the
-FULL design — the primary recipe computes the domain variance by
-subsetting the design, not the data, so PSUs partially intersecting the
-domain contribute correctly.</p>
-</div>
-<div class="section level2">
-<h2 id="results">Results<a class="anchor" aria-label="anchor" href="#results"></a>
-</h2>
-<p>The table below is the single-imputation preview shipped with the
-package (<code>inst/extdata/nhanes_five_arm_preview.csv</code>): risk
-differences with 95% t intervals for the five design-awareness arms.
-Non-Aware uses an i.i.d. standard error and Partially-Aware a weighted
-one that ignores clustering. The Fully-Aware-CV arm fits its nuisances
-unweighted on this real-data domain, like the primary arm.</p>
-<table class="table">
-<caption>E1, five arms (single-imputation preview).</caption>
+<p>Six cycles (2007–2018) contributed 30,983 adults. The exposure
+contrast compared under seven hours with seven to nine hours. The
+paired-stratum paper uses 2015–2018 and includes longer sleepers in its
+reference group.</p>
+<div class="section level3">
+<h3 id="archived-single-imputation-estimates">Archived single-imputation estimates<a class="anchor" aria-label="anchor" href="#archived-single-imputation-estimates"></a>
+</h3>
+<p>The table reproduces the July 2026 ARC analysis for the <a href="https://arxiv.org/abs/2606.30918v2" class="external-link">earlier preprint</a>.
+Estimates and intervals are prevalence differences on the proportion
+scale.</p>
+<table style="width:100%;" class="table">
+<colgroup>
+<col width="23%">
+<col width="13%">
+<col width="10%">
+<col width="10%">
+<col width="10%">
+<col width="31%">
+</colgroup>
 <thead><tr class="header">
-<th align="left">method</th>
-<th align="right">b</th>
-<th align="right">se</th>
-<th align="right">lcl</th>
-<th align="right">ucl</th>
-<th align="right">df</th>
+<th align="left">Method</th>
+<th align="right">Estimate</th>
+<th align="right">SE</th>
+<th align="right">Lower</th>
+<th align="right">Upper</th>
+<th align="right">Design / residual df</th>
 </tr></thead>
 <tbody>
 <tr class="odd">
@@ -175,33 +130,17 @@ unweighted on this real-data domain, like the primary arm.</p>
 </tr>
 </tbody>
 </table>
-<p><strong>Reading it:</strong> E1 is the stable example — all five arms
-estimate a risk difference of about +0.035 with intervals excluding
-zero. With ample overlap (the preprint reports minimum fitted
-propensities of about 0.13) and a strong, simple signal, weighting,
-clustering and cross-fitting leave the conclusion unchanged. The
-design-aware intervals are wider than the Non-Aware one (SE about 0.008
-vs 0.006), and the arms with a clustered design SE use df = 94 instead
-of 30,982.</p>
+<p>The July driver completed covariates with one imputation and seed
+20260607, then fitted all arms with seed 20261607. The local example
+pipeline had previously used a cached completion and fitting seed
+20260607. The <a href="https://github.com/ehsanx/Survey-TMLE-codes/blob/1c585da/results/local_preview_summary.csv" class="external-link">archived
+July table</a> and <a href="https://github.com/ehsanx/Survey-TMLE-codes/blob/1c585da/nhanes/sensitivity/R06_mi/run.R" class="external-link">R06
+driver</a> document the published run. The older study also provides <a href="https://github.com/ehsanx/Survey-TMLE-codes" class="external-link">preparation and
+analysis code</a>.</p>
+<p>For the current package workflow, see the <a href="nhanes-paired-sleep.html">2015–2018 paired-stratum
+analysis</a>.</p>
 </div>
-<div class="section level2">
-<h2 id="caveats">Caveats<a class="anchor" aria-label="anchor" href="#caveats"></a>
-</h2>
-<ul>
-<li>These are <strong>single-imputation</strong> preview numbers. The
-arXiv preprint (Karim, 2026, v2, Table 3) reports the headline analysis
-pooled over m = 40 imputations by Rubin’s rules; there the primary
-cross-fitted estimate is 0.036 (0.020 to 0.051), with the same
-conclusion. <code><a href="../reference/svytmle_mi.html">svytmle_mi()</a></code> runs this kind of analysis.</li>
-<li>PHQ-9 could be partly a mediator, so omitting it is a natural
-sensitivity analysis; the preprint reports E1 as stable across its
-alternative adjustment sets (its Table 4).</li>
-<li>This is an <em>illustration</em> of the estimator on a plausible
-adjustment set, not a substantive epidemiologic claim.</li>
-</ul>
-</div>
-  </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
-    </nav></aside>
+  </main>
 </div>
 
 

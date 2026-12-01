@@ -1,95 +1,25 @@
 ---
-title: "NHANES application: short sleep and obesity"
+title: "Short sleep and obesity in the earlier NHANES study"
 output: rmarkdown::html_vignette
 vignette: >
-  %\VignetteIndexEntry{NHANES application: short sleep and obesity}
+  %\VignetteIndexEntry{Short sleep and obesity in the earlier NHANES study}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---
 
-```{r, include = FALSE}
-knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
-prev <- read.csv(system.file("extdata", "nhanes_five_arm_preview.csv",
-                             package = "svytmle"))
+Six cycles (2007–2018) contributed 30,983 adults. The exposure contrast compared under seven hours with seven to nine hours. The paired-stratum paper uses 2015–2018 and includes longer sleepers in its reference group.
+
+### Archived single-imputation estimates
+
+The table reproduces the July 2026 ARC analysis for the [earlier preprint](https://arxiv.org/abs/2606.30918v2). Estimates and intervals are prevalence differences on the proportion scale.
+
+```{r, echo=FALSE}
+tab <- read.csv(system.file("extdata", "nhanes_five_arm_preview.csv", package = "svytmle"))
+knitr::kable(tab[tab$example == "E1", c("method", "b", "se", "lcl", "ucl", "df")],
+             col.names = c("Method", "Estimate", "SE", "Lower", "Upper", "Design / residual df"),
+             digits = 4, row.names = FALSE)
 ```
 
-A worked NHANES application: estimating the association between
-**short sleep** (\< 7 h vs healthy 7–9 h) and **obesity**
-(BMI ≥ 30) among adults aged ≥ 20, pooling six NHANES cycles
-(2007–2008 through 2017–2018; MEC weights `WTMEC2YR / 6`). Analytic domain
-n = 30,983 inside the full MEC sample (n = 57,414); 184 PSUs in 90 strata,
-so the design df are 184 − 90 = 94. Exposure prevalence 36.6% and outcome
-prevalence 38.3% in the analytic sample (unweighted; survey-weighted:
-33.2% and 37.5%).
+The July driver completed covariates with one imputation and seed 20260607, then fitted all arms with seed 20261607. The local example pipeline had previously used a cached completion and fitting seed 20260607. The [archived July table](https://github.com/ehsanx/Survey-TMLE-codes/blob/1c585da/results/local_preview_summary.csv) and [R06 driver](https://github.com/ehsanx/Survey-TMLE-codes/blob/1c585da/nhanes/sensitivity/R06_mi/run.R) document the published run. The older study also provides [preparation and analysis code](https://github.com/ehsanx/Survey-TMLE-codes).
 
-Adjustment covariates (one-hot encoded by `svytmle()`): age, sex,
-race/ethnicity, education, family income (PIR), cycle, smoking, marital
-status, physical activity, and PHQ-9 depression score (a *confounder* of
-sleep→obesity here, not a mediator). BMI is the outcome, so it is not
-adjusted for.
-
-## Running the analysis
-
-The analytic frame is built from public NHANES files by a preprocessing
-pipeline (not shipped with the package; ~1.4 MB). To build it, run scripts
-`00_download_cache.R` → `01_build_analytic.R` → `02_impute.R` of the
-companion code repository
-(<https://github.com/ehsanx/Survey-TMLE-codes>, `nhanes/R/`), which pull
-the raw tables with the `nhanesA` package and produce
-`E1_imputed.rds` (a single-imputation analytic frame with attributes
-`covs` — the covariate names — and the domain indicator `inpop`).
-
-```{r, eval = FALSE}
-library(svytmle)
-obs <- readRDS("nhanes/analytic/E1_imputed.rds")   # from the pipeline above
-des <- survey::svydesign(ids = ~SDMVPSU, strata = ~SDMVSTRA,
-                         weights = ~WTMEC_POOLED, data = obs, nest = TRUE)
-set.seed(20260607)        # a reproducible seed
-fit <- svytmle(des,
-               outcome    = "Y",                  # obesity (BMI >= 30)
-               treatment  = "A",                  # short sleep
-               covariates = attr(obs, "covs"),
-               subset     = ~ inpop,              # adults >= 20, complete sleep+BMI
-               arms       = "all")                # the five design-awareness arms
-fit$results
-```
-
-Note the domain is selected with `subset = ~ inpop` on the FULL design —
-the primary recipe computes the domain variance by subsetting the
-design, not the data, so PSUs partially intersecting the domain
-contribute correctly.
-
-## Results
-
-The table below is the single-imputation preview shipped with the package
-(`inst/extdata/nhanes_five_arm_preview.csv`): risk differences with 95% t
-intervals for the five design-awareness arms. Non-Aware uses an i.i.d.
-standard error and Partially-Aware a weighted one that ignores clustering.
-The Fully-Aware-CV arm fits its nuisances unweighted on this real-data
-domain, like the primary arm.
-
-```{r, echo = FALSE}
-knitr::kable(prev[prev$example == "E1", -(1:2)], row.names = FALSE,
-             caption = "E1, five arms (single-imputation preview).")
-```
-
-**Reading it:** E1 is the stable example — all five arms estimate a risk
-difference of about +0.035 with intervals excluding zero. With ample
-overlap (the preprint reports minimum fitted propensities of about 0.13)
-and a strong, simple signal, weighting, clustering and cross-fitting leave
-the conclusion unchanged. The design-aware intervals are wider than the
-Non-Aware one (SE about 0.008 vs 0.006), and the arms with a clustered
-design SE use df = 94 instead of 30,982.
-
-## Caveats
-
-* These are **single-imputation** preview numbers. The arXiv preprint
-  (Karim, 2026, v2, Table 3) reports the headline analysis pooled over
-  m = 40 imputations by Rubin's rules; there the primary cross-fitted
-  estimate is 0.036 (0.020 to 0.051), with the same conclusion.
-  `svytmle_mi()` runs this kind of analysis.
-* PHQ-9 could be partly a mediator, so omitting it is a natural
-  sensitivity analysis; the preprint reports E1 as stable across its
-  alternative adjustment sets (its Table 4).
-* This is an *illustration* of the estimator on a plausible adjustment
-  set, not a substantive epidemiologic claim.
+For the current package workflow, see the [2015–2018 paired-stratum analysis](nhanes-paired-sleep.html).

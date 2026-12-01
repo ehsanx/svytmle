@@ -4,7 +4,7 @@
 # package — never widen a tolerance (the reference numbers are the spec).
 #
 # The full bitwise gates live in inst/equivalence/ (equiv_sim.R needs the
-# survey-tmle2 repo; equiv_nhanes.R reproduces the locked NHANES preview).
+# survey-tmle2 repo; equiv_nhanes.R checks the local reference and July ARC archive).
 
 ref_fixture <- function(name) {
   f <- testthat::test_path("fixtures", name)
@@ -63,18 +63,16 @@ test_that("NHANES locked-preview equivalence (developer gate)", {
   lk <- locked[locked$example == "E3", ]
   des <- survey::svydesign(ids = ~SDMVPSU, strata = ~SDMVSTRA,
                            weights = ~WTMEC_POOLED, data = obs, nest = TRUE)
-  set.seed(20260607L)
+  # July ARC R06 uses the imputation seed + 1000 * k before fitting each completion.
+  set.seed(20261607L)
   fit <- svytmle(des, outcome = "Y", treatment = "A",
                  covariates = attr(obs, "covs"),
                  learners = c("SL.glm", "SL.earth", "SL.glmnet"),
                  subset = ~inpop, arms = "all")
-  # gate arms only: the locked CSV's Fully-Aware-CV row predates the primary
-  # engine's CV-arm refinement and is NOT a target (see inst/equivalence/README.md)
-  lk <- lk[lk$method %in% c("Fully-Aware", "Partially-Aware", "Non-Aware",
-                            "Fully-Aware-CF"), ]
+  expect_setequal(lk$method, fit$results$method)
   m <- match(lk$method, fit$results$method)
   for (col in c("b", "se", "lcl", "ucl"))
     expect_equal(round(fit$results[[col]][m], 4), lk[[col]],
                  tolerance = 1e-12, label = paste("E3", col, "(4 dp)"))
-  expect_identical(fit$results$df[m], lk$df)
+  expect_identical(as.numeric(fit$results$df[m]), as.numeric(lk$df))
 })

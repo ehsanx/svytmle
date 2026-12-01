@@ -11,7 +11,10 @@
 }
 
 #' @export
-print.svytmle <- function(x, digits = 4, ...) {
+print.svytmle <- function(x, digits = 4, ..., estimand_label = "population ATE") {
+  if (!is.character(estimand_label) || length(estimand_label) != 1L ||
+      is.na(estimand_label) || !nzchar(trimws(estimand_label)))
+    stop("estimand_label must be a non-empty character string.", call. = FALSE)
   rr  <- x$results
   fam <- if (identical(x$family, "gaussian")) "mean difference" else "risk difference"
   est <- if (identical(x$estimator, "aipw"))
@@ -26,8 +29,8 @@ print.svytmle <- function(x, digits = 4, ...) {
     sprintf("%d PSUs in %d strata", x$n_psu, x$n_strata)
   dom <- if (x$n_domain < x$n) sprintf(" (analytic domain n = %d)", x$n_domain) else ""
   cat(sprintf(
-    "svytmle: %s of the population ATE (%s)\n  outcome '%s' ~ treatment '%s' | %d covariate column(s)\n  n = %d%s; %s; %s\n  learners: %s\n\n",
-    est, fam, x$outcome, x$treatment, length(x$covariate_columns),
+    "svytmle: %s of the %s (%s)\n  outcome '%s' ~ treatment '%s' | %d covariate column(s)\n  n = %d%s; %s; %s\n  learners: %s\n\n",
+    est, estimand_label, fam, x$outcome, x$treatment, length(x$covariate_columns),
     x$n, dom, struct, vlab,
     paste0(paste(x$learners, collapse = " + "),
            if (identical(x$nuisance_weights, "survey") &&
@@ -62,7 +65,7 @@ summary.svytmle <- function(object, ...) {
 #' @export
 print.summary.svytmle <- function(x, digits = 4, ...) {
   f <- x$fit
-  print(f, digits = digits)
+  print(f, digits = digits, ...)
   d <- f$diagnostics
   if (is.data.frame(d) && nrow(d) == 1 && ncol(d) > 0) {
     cat("\nDiagnostics:\n")

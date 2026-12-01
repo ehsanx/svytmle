@@ -287,7 +287,9 @@ make_cf_folds <- function(strata, cluster, V,
   fit <- SuperLearner(Y = Y, X = X, family = family, SL.library = learners,
                       obsWeights = if (is.null(weights)) rep(1, length(Y)) else weights,
                       cvControl = cvc)
-  function(newX) as.numeric(predict(fit, newdata = newX)$pred)
+  predictor <- function(newX) as.numeric(predict(fit, newdata = newX)$pred)
+  attr(predictor, "learner_weights") <- stats::setNames(as.numeric(fit$coef), fit$libraryNames)
+  predictor
 }
 
 # ---- [PKG-EDIT] (5) the tmle() settings the engine used to inherit ------------
@@ -342,7 +344,7 @@ make_cf_folds <- function(strata, cluster, V,
 # Returns the RAW out-of-fold predictions (before truncation and clipping).
 .cf_oof <- function(d, W, XA, Xa1, Xa0, w, learners, Qfam, V_cf, nw_survey,
                     fold_rule = "psu_within_strata", strict_folds = FALSE, folds = NULL,
-                    keep_fits = FALSE) {
+                    keep_fits = FALSE, return_learner_weights = FALSE) {
   n <- nrow(d)
   supplied <- !is.null(folds)
   if (!supplied) {
@@ -357,12 +359,19 @@ make_cf_folds <- function(strata, cluster, V,
   by_design <- if (supplied) whole else identical(fold_rule, "whole_strata")
   Q0o <- Q1o <- g1o <- numeric(n)
   fits <- list()
+  weights_by_fold <- list()
   for (v in sort(unique(fold))) {
     tr <- which(fold != v); ho <- which(fold == v)
     wt <- if (nw_survey) .cf_train_weights(w, d$strata, d$cluster, fold, v, held_out_whole = by_design) else NULL   # [PKG-EDIT] (4)
     qf <- .sl(d$Y[tr], XA[tr, ], weights = wt, learners, family = Qfam)        # default UNWEIGHTED (ignorability)
     gf <- .sl(d$A[tr], W[tr, ],  weights = wt, learners, family = binomial())
     Q1o[ho] <- qf(Xa1[ho, ]); Q0o[ho] <- qf(Xa0[ho, ]); g1o[ho] <- gf(W[ho, ])
+    if (return_learner_weights) {
+      qw <- attr(qf, "learner_weights"); gw <- attr(gf, "learner_weights")
+      weights_by_fold[[as.character(v)]] <- data.frame(
+        fold = v, regression = rep(c("outcome", "propensity"), c(length(qw), length(gw))),
+        learner = c(names(qw), names(gw)), weight = unname(c(qw, gw)), row.names = NULL)
+    }
     if (keep_fits) fits[[as.character(v)]] <- list(qf = qf, gf = gf)
   }
   info <- list(rule = if (supplied) "supplied" else fold_rule, supplied = supplied,
@@ -370,7 +379,8 @@ make_cf_folds <- function(strata, cluster, V,
                strict = isTRUE(strict_folds),
                shape = if (whole) "whole_strata"
                        else if (all(folds_per_stratum > 1L)) "psu_within_strata" else "mixed")
-  list(fold = fold, Q1 = Q1o, Q0 = Q0o, g1 = g1o, fits = fits, info = info)
+  list(fold = fold, Q1 = Q1o, Q0 = Q0o, g1 = g1o, fits = fits, info = info,
+       learner_weights = if (return_learner_weights) do.call(rbind, unname(weights_by_fold)))
 }
 
 # ---- [PKG-EDIT] (5) the AIPW score and its weighted mean ----------------------
@@ -464,7 +474,7 @@ run_estimators <- function(obs, learners = "SL.glm", V_cf = 5L, inner_cv_folds =
                            nuisance_weights = c("unweighted", "survey"),     # [PKG-EDIT] (4)
                            fold_rule = c("psu_within_strata", "whole_strata"),   # [PKG-EDIT] (5)
                            strict_folds = FALSE, folds = NULL, aipw = FALSE,
-                           return_oof = FALSE, fold_disagreement = FALSE) {
+                           return_oof = FALSE, fold_disagreement = FALSE, return_learner_weights = FALSE) {
   # [PKG-EDIT] arm guards (no RNG is consumed by these checks)
   arms  <- match.arg(arms, several.ok = TRUE)
   nuisance_weights <- match.arg(nuisance_weights)            # [PKG-EDIT] (4) no RNG consumed
@@ -566,7 +576,7 @@ run_estimators <- function(obs, learners = "SL.glm", V_cf = 5L, inner_cv_folds =
     # calls in the same order as the loop that stood here until 0.1.3.
     cfit <- .cf_oof(d, W, XA, Xa1, Xa0, w, learners, Qfam, V_cf, nw_survey,
                     fold_rule = fold_rule, strict_folds = strict_folds, folds = folds,
-                    keep_fits = isTRUE(fold_disagreement))
+                    keep_fits = isTRUE(fold_disagreement), return_learner_weights = return_learner_weights)
     fold <- cfit$fold
     Q0o <- cfit$Q0; Q1o <- cfit$Q1; g1_raw <- cfit$g1
     g1o <- pmin(pmax(g1_raw, g_oof_bound), 1 - g_oof_bound)
@@ -584,7 +594,7 @@ run_estimators <- function(obs, learners = "SL.glm", V_cf = 5L, inner_cv_folds =
     binary <- !identical(family, "gaussian")
     gb_in  <- min(cf$g$bound)                 # tmle's internal bound, as passed above
     cf_extra <- list(
-      fold = as.integer(fold), info = cfit$info,
+      fold = as.integer(fold), info = cfit$info, learner_weights = cfit$learner_weights,
       propensity = list(
         g_bound = g_oof_bound,
         outside = mean(g1_raw < g_oof_bound | g1_raw > 1 - g_oof_bound),

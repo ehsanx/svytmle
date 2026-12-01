@@ -140,7 +140,9 @@ generics::tidy(fit)           # broom-style, one row per arm
 confint(fit, level = 0.90)    # re-level without refitting
 ```
 
-## 8. The NHANES workflow (not run)
+## 8. NHANES workflows
+
+The [paired-stratum sleep study](nhanes-paired-sleep.html) gives the two-fold, survey-weighted manuscript analysis. The examples below illustrate options used in earlier applications.
 
 On real data the steps are identical — build the (full) design, run on a domain
 with `subset =`, impute and pool with `svytmle_mi()`, and read relative effects.

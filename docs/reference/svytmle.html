@@ -19,7 +19,7 @@ design-awareness comparison arms.'></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">svytmle</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.3</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.4</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -28,15 +28,7 @@ design-awareness comparison arms.'></head><body>
 
     <div id="navbar" class="collapse navbar-collapse ms-3">
       <ul class="navbar-nav me-auto"><li class="active nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
-<li class="nav-item dropdown">
-  <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/nhanes-E1-sleep-obesity.html">NHANES application: short sleep and obesity</a></li>
-    <li><a class="dropdown-item" href="../articles/nhanes-E2-food-insecurity-depression.html">NHANES application: food insecurity and depression</a></li>
-    <li><a class="dropdown-item" href="../articles/nhanes-E3-ecig-hypertension.html">NHANES application: e-cigarette use and hypertension</a></li>
-    <li><a class="dropdown-item" href="../articles/nhanes-E4-gdm-hypertension.html">NHANES application: gestational diabetes history and hypertension</a></li>
-    <li><a class="dropdown-item" href="../articles/svytmle-overview.html">svytmle overview: ATE, relative effects, MI, AIPW, and replicate weights</a></li>
-    <li><a class="dropdown-item" href="../articles/svytmle-simulation.html">Quickstart: survey-TMLE on a simulated complex survey</a></li>
-  </ul></li>
+<li class="nav-item"><a class="nav-link" href="../articles/index.html">Articles</a></li>
 <li class="nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
       </ul><ul class="navbar-nav"><li class="nav-item"><form class="form-inline" role="search">
  <input class="form-control" type="search" name="search-input" id="search-input" autocomplete="off" aria-label="Search site" placeholder="Search for" data-search-index="../search.json"></form></li>
@@ -81,7 +73,15 @@ design-awareness comparison arms.</p>
 <span>  inner_cv_folds <span class="op">=</span> <span class="fl">5L</span>,</span>
 <span>  g_bound <span class="op">=</span> <span class="fl">0.05</span>,</span>
 <span>  level <span class="op">=</span> <span class="fl">0.95</span>,</span>
-<span>  nuisance_weights <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"unweighted"</span>, <span class="st">"survey"</span><span class="op">)</span></span>
+<span>  nuisance_weights <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"unweighted"</span>, <span class="st">"survey"</span><span class="op">)</span>,</span>
+<span>  fold_rule <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"psu_within_strata"</span>, <span class="st">"whole_strata"</span><span class="op">)</span>,</span>
+<span>  strict_folds <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>  folds <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  aipw <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>  return_oof <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>  fold_disagreement <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>  rare_level_min <span class="op">=</span> <span class="fl">0</span>,</span>
+<span>  return_learner_weights <span class="op">=</span> <span class="cn">FALSE</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -194,6 +194,74 @@ wrappers known to ignore them (<code>SL.earth</code> among them; use
 (a learner that ignores <code>obsWeights</code> stays unweighted there too), and the
 <code>"na"</code> foil stays unweighted. The mode is recorded in the fitted object.</p></dd>
 
+
+<dt id="arg-fold-rule">fold_rule<a class="anchor" aria-label="anchor" href="#arg-fold-rule"></a></dt>
+<dd><p>how whole PSUs are assigned to the folds of the <code>"cf"</code> arm.
+<code>"psu_within_strata"</code> (default, the rule of every earlier version): the
+fold labels are randomly permuted over the PSUs of each stratum,
+independently across strata. <code>"whole_strata"</code>: the fold labels
+<code>rep_len(1:V, S)</code> are randomly permuted over the <code>S</code> strata and every PSU
+takes the fold of its stratum, so the PSUs of a stratum are never divided
+between training and held-out data; <code>cf_folds</code> is reduced to <code>S</code> if it
+exceeds it.</p></dd>
+
+
+<dt id="arg-strict-folds">strict_folds<a class="anchor" aria-label="anchor" href="#arg-strict-folds"></a></dt>
+<dd><p><code>FALSE</code> (default) keeps the silent reduction of
+<code>cf_folds</code> described in Details. <code>TRUE</code> stops with an error when the
+requested number of folds cannot be honoured: under <code>"psu_within_strata"</code>
+when some stratum has fewer analysed PSUs than <code>cf_folds</code>; under
+<code>"whole_strata"</code> when <code>cf_folds</code> exceeds the number of strata or does not
+divide it; and for supplied <code>folds</code> when they do not form <code>cf_folds</code>
+folds.</p></dd>
+
+
+<dt id="arg-folds">folds<a class="anchor" aria-label="anchor" href="#arg-folds"></a></dt>
+<dd><p>an optional saved fold assignment to use instead of a new
+draw: the <code>folds</code> element of an earlier fit (a data frame with columns
+<code>stratum</code>, <code>psu</code> and <code>fold</code>), or the fit itself. PSUs are matched on the
+(stratum, PSU) pair, and every analysed PSU must be listed. The supplied
+folds replace the partition and nothing else: the random numbers that a
+fold draw would have used are still consumed, so under the same seed a
+call with the folds returned by an earlier, otherwise identical call
+reproduces that call exactly.</p></dd>
+
+
+<dt id="arg-aipw">aipw<a class="anchor" aria-label="anchor" href="#arg-aipw"></a></dt>
+<dd><p><code>TRUE</code> adds a row <code>AIPW-CF</code> to <code>results</code>: the cross-fitted AIPW
+estimate computed from the same folds and the same out-of-fold fits as
+the cross-fitted TMLE, truncated and clipped alike, with the same variance
+estimator and degrees of freedom. It needs the <code>"cf"</code> arm, a binary
+outcome and <code>variance = "linearization"</code>. It uses no random numbers, so
+the TMLE row and the state of the random-number generator after the call
+are those of the same call without it. (<code><a href="svyaipw.html">svyaipw()</a></code> fits its single-fit
+protocol before it draws folds, so under one seed it shares neither folds
+nor fits with <code>svytmle()</code>.)</p></dd>
+
+
+<dt id="arg-return-oof">return_oof<a class="anchor" aria-label="anchor" href="#arg-return-oof"></a></dt>
+<dd><p><code>TRUE</code> returns the out-of-fold fitted values in <code>$oof</code>
+(see Value).</p></dd>
+
+
+<dt id="arg-fold-disagreement">fold_disagreement<a class="anchor" aria-label="anchor" href="#arg-fold-disagreement"></a></dt>
+<dd><p><code>TRUE</code> returns <code>$fold_disagreement</code> (see Value). It
+predicts from every fold's fit at all analysed rows, after the estimates
+are complete.</p></dd>
+
+
+<dt id="arg-rare-level-min">rare_level_min<a class="anchor" aria-label="anchor" href="#arg-rare-level-min"></a></dt>
+<dd><p>a count; the default 0 gives no warning. When
+positive, a warning is given if a level of a categorical covariate has
+fewer than this many persons in the training data of a fold. The counts
+are returned in <code>$level_counts</code> whatever the value.</p></dd>
+
+
+<dt id="arg-return-learner-weights">return_learner_weights<a class="anchor" aria-label="anchor" href="#arg-return-learner-weights"></a></dt>
+<dd><p>If TRUE, return <code>$learner_weights</code>, one row per outer fold,
+regression (outcome or propensity), and SuperLearner candidate, including zero weights.
+These ensemble coefficients come from the original fits and require no refitting.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
@@ -207,7 +275,51 @@ labels). Diagnostics (targeting epsilon magnitudes, propensity ranges,
 effective V) are in <code>$diagnostics</code>; the per-arm targeted means and
 influence functions needed for relative effects are in
 <code>$arm_components</code> (see <code><a href="riskratio.html">riskratio()</a></code> / <code><a href="riskratio.html">oddsratio()</a></code>).</p>
-    </div>
+<p>Since version 0.1.3.9000 the object has further elements; those above are
+as they were. They are <code>NULL</code> when the <code>"cf"</code> arm did not run.</p><ul><li><p><code>folds</code>: the fold of every analysed PSU, a data frame with <code>stratum</code>,
+<code>psu</code>, <code>fold</code> and the number <code>n</code> of analysed persons. It can be passed
+back through the <code>folds</code> argument.</p></li>
+<li><p><code>cf_diagnostics</code>: a list with the number of folds requested and used,
+the fold rule and the shape of the realized folds, the share of raw
+out-of-fold propensities outside <code>[g_bound, 1 - g_bound]</code>
+(<code>g_raw_outside</code>, with <code>g_raw_below</code>, <code>g_raw_above</code>, a weighted share
+and the raw range), the share of persons with a raw outcome prediction
+outside the clipping bounds, <code>tmle</code>'s internal bound and whether it
+acted, and the smallest count of a categorical level in a training fold.</p></li>
+<li><p><code>targeting</code>: the fluctuation <code>epsilon</code> and, for each exposure group
+(<code>a0</code>, <code>a1</code>), the weighted score at zero (<code>score0</code>), the information,
+the score at the fluctuation, <code>solved</code> (that score is at most <code>1e-8</code> in
+absolute value) and <code>within_truncation</code> (the fluctuation is at most
+<code>g_bound</code> in absolute value). With <code>g_a</code> the truncated propensity of
+group <code>a</code> and <code>Q_a</code> the clipped outcome fit, both out of fold, and <code>N</code>
+the sum of the weights, <code>score0</code> is <code>sum(w * 1(A == a) * (Y - Q_a) / g_a) / N</code> and the information is <code>sum(w * 1(A == a) * Q_a * (1 - Q_a) / g_a^2) / N</code>. If a targeting equation has a zero within the truncation
+level, the fluctuation is at most <code>e</code> times <code>|score0|</code> over the
+information (<code>bound</code>) in every sample. These describe a sample; they
+establish no condition. For <code>family = "gaussian"</code> only the fluctuation
+is returned.</p></li>
+<li><p><code>tmle_settings</code>, <code>versions</code>: the settings passed to <code>tmle()</code> and the
+versions of the packages that computed the fit.</p></li>
+<li><p><code>oof</code> (with <code>return_oof = TRUE</code>): one row per analysed person with its
+row in the design, stratum, PSU, fold, weight, exposure and outcome; the
+raw out-of-fold fits (<code>Q1_raw</code>, <code>Q0_raw</code>, <code>g_raw</code>); the clipped and
+truncated fits that both estimators use (<code>Q1</code>, <code>Q0</code>, <code>g</code>); and the
+targeted fit (<code>Q1_star</code>, <code>Q0_star</code>).</p></li>
+<li><p><code>fold_disagreement</code> (with <code>fold_disagreement = TRUE</code>): for each fold,
+the weighted root mean square, over the analysed rows, of the difference
+between that fold's fitted functions and their mean over the folds, for
+the outcome fit of each group, for <code>1 / g</code> and for <code>1 / (1 - g)</code>, with
+<code>norm</code> the root of the sum of their squares, and <code>rms_g</code> for the
+propensity itself. Each row is a training row of all fits but one, so
+this describes the sample and bounds nothing. With <code>return_oof = TRUE</code>
+the fitted values of every fold's fit at all rows are in <code>fold_fits</code>.</p></li>
+<li><p><code>level_counts</code>: for every level of every categorical covariate and
+every fold, the number of persons with that level in the training data
+of the fold, in all and by exposure group.</p></li>
+<li><p><code>scope</code>: whether the computation is the one that the draft theory for
+designs with one PSU per stratum is about (<code>covered</code>), the fold rule the
+realized folds follow (<code>rule</code>: <code>"S"</code>, <code>"W"</code> or <code>NA</code>), the reasons when
+it is not covered (<code>why_not</code>), and notes on the sample. See Details.</p></li>
+</ul></div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p>The primary estimator (<code>"cf"</code>, <em>Fully-Aware-CF</em>) is:</p><ul><li><p><strong>PSU-level cross-fitting.</strong> Folds are whole PSUs within strata (a PSU is
@@ -225,7 +337,12 @@ number of strata whose PSU count is not a multiple of <code>V</code>). With 2 PS
 per stratum this is leave-one-PSU-per-stratum-out. Every stratum of the
 full design must contribute at least 2 PSUs; in a domain analysis a
 stratum with a single domain PSU is absent from one training fold, which
-<code>nuisance_weights = "survey"</code> warns about.</p></li>
+<code>nuisance_weights = "survey"</code> warns about. This is the default,
+<code>fold_rule = "psu_within_strata"</code>. With <code>fold_rule = "whole_strata"</code> the
+fold labels are permuted over the strata instead, and both PSUs of a
+stratum share a fold. <code>strict_folds = TRUE</code> replaces the silent reduction
+of <code>cf_folds</code> by an error. The fold of every analysed PSU is returned in
+<code>$folds</code>, and a saved assignment can be supplied through <code>folds</code>.</p></li>
 <li><p><strong>Nuisance fits.</strong> By default (<code>nuisance_weights = "unweighted"</code>) the
 outcome regression and the propensity score are fit on the training folds
 without survey weights and predicted on the held-out fold. This assumes
@@ -240,7 +357,14 @@ mean 1, so that each training fold is reweighted to the population.
 Every learner must use SuperLearner's <code>obsWeights</code>: survey mode refuses
 wrappers that ignore them (e.g. <code>SL.earth</code>; use <a href="SL.earth.w.html">SL.earth.w</a>).
 Targeting, the influence function and the design variance are the same
-in both modes.</p></li>
+in both modes. When whole strata are held out
+(<code>fold_rule = "whole_strata"</code>), every training stratum is complete, the
+factor <code>m_h / m_train,h</code> is 1, and the training weights are the survey
+weights divided by their mean over the training rows. Nothing is done to
+make the training strata stand for the strata that are held out: they
+contribute no row, and no warning is given for their absence. The fits
+then estimate the regressions of the training strata pooled with their
+weights.</p></li>
 <li><p><strong>Truncation and clipping.</strong> Out-of-fold propensity predictions are
 truncated to <code>[g_bound, 1 - g_bound]</code> (default <code>[0.05, 0.95]</code>), and for a
 binary outcome the out-of-fold outcome predictions are clipped to
@@ -252,7 +376,23 @@ enter one call to <code><a href="https://rdrr.io/pkg/tmle/man/tmle.html" class="
 logistic fluctuation (epsilon0, epsilon1) on the clever covariates (H0W,
 H1W), common to all folds, with the survey weights as observation
 weights. In the default mode survey weights enter only at this step and
-at the variance step.</p></li>
+at the variance step. The settings of that call that earlier versions
+left to the defaults of <code>tmle</code> are passed explicitly, with the values
+<code>tmle</code> 2.1.1 uses by itself, and are returned in <code>$tmle_settings</code>:
+<code>fluctuation = "logistic"</code>, <code>target.gwt = FALSE</code>, the internal lower
+bound <code>gbound = 5 / sqrt(n) / log(n)</code> for the two denominators, the
+internal bound <code>alpha = 0.9995</code> for the initial outcome fit,
+<code>automate = FALSE</code>, <code>B = 1</code>, <code>prescreenW.g = TRUE</code> and <code>evalATT = TRUE</code>.
+After the truncation and clipping above, the two internal bounds are
+inactive for a binary outcome when <code>n</code> exceeds about 300 at
+<code>g_bound = 0.05</code>; <code>$cf_diagnostics$tmle_gbound_active</code> says whether the
+internal bound acted. The last two settings concern work inside <code>tmle()</code>
+that does not enter the estimate (a covariate-prescreening lasso, and
+side results for the treated and the untreated) but can consume random
+numbers, so they are kept at their earlier values. The targeted fit is
+not clipped after the targeting step. <code>$targeting</code> returns the
+fluctuation and, for each exposure group, the weighted score at zero and
+the information.</p></li>
 <li><p><strong>Variance and intervals.</strong> The per-unit influence function is
 reconstructed unweighted from the targeted <code>Qstar</code> and <code>g1W</code> (feeding the
 weight-incorporated <code>IC.ATE</code> to <code>svymean</code> would weight it twice). Its
@@ -318,6 +458,70 @@ strata, replicate-weight designs and variance, domain analyses, multiple
 imputation, relative effects, continuous outcomes and the comparison arms
 are implemented but are not covered by that result; this neither
 establishes nor rules out their validity.</p>
+<p><strong>Designs that draw one PSU per stratum (draft theory, unpublished).</strong> The
+result above needs every stratum in every training fold. Designs such as
+NHANES draw one PSU from each design stratum, and their public files release
+variance strata that hold two pseudo-PSUs each, so cross-fitting by PSU holds
+out whole design strata. A separate result for that case is in preparation.
+It has written proofs, which have been examined by model-based reviews only;
+no human specialist has reviewed it and it is not published. It treats the
+cross-fitted AIPW estimator, and the TMLE with one targeting step pooled over
+the folds, when whole <em>blocks</em> are held out and the variance is estimated
+from fixed <em>pairs</em> of blocks. A block is a design stratum from which one PSU
+is drawn, or a PSU taken with certainty. In the design object passed to this
+function a PSU plays the part of a block and a stratum the part of a pair, so
+every stratum must hold exactly two PSUs. The computation that the draft is
+about is this configuration, and no other:</p><ul><li><p><code>arms = "cf"</code> (with <code>aipw = TRUE</code> for the AIPW estimate from the same
+fits), a binary outcome and <code>variance = "linearization"</code>;</p></li>
+<li><p>a number of folds fixed in advance, with <code>strict_folds = TRUE</code>, and one of
+two fold rules: rule (S), <code>fold_rule = "psu_within_strata"</code> with
+<code>cf_folds = 2</code>, which puts one PSU of every stratum in each fold; or rule
+(W), <code>fold_rule = "whole_strata"</code> with a <code>cf_folds</code> that divides the number
+of strata, which keeps the two PSUs of a stratum together;</p></li>
+<li><p>nuisance fits on the training folds only. Either setting of
+<code>nuisance_weights</code> is allowed. The setting decides which regressions the
+fits estimate, which bears on an assumption and not on the computation;</p></li>
+<li><p>propensities truncated at <code>g_bound</code> and outcome fits clipped at 0.001
+before one pooled targeting step, and no clipping after it;</p></li>
+<li><p>the variance on the full design, also for a subpopulation selected with
+<code>subset</code>. An empty sampled PSU contributes zero. To verify its fold, supply the
+assignment for all design PSUs. The domain result conditions on positive <em>population</em>
+counts in the true blocks. Those counts are unobserved. Design degrees of freedom
+use PSUs with analysed rows, so an empty unit can reduce the reported degrees of freedom.</p></li>
+</ul><p>For a standardized association, use
+<code>print(fit, estimand_label = "standardized prevalence difference")</code>.
+This changes the printed heading only. For two folds, the RMS values in
+<code>fold_disagreement</code> equal half the corresponding between-fit distances.</p>
+<p>The <code>scope</code> element of a fit says whether a call was of this kind
+(<code>scope$covered</code>) and, if not, why not (<code>scope$why_not</code>). It describes the
+computation. It cannot say whether the assumptions of the draft hold. For
+public NHANES files several of them are open: the released weights are
+adjusted and are not known inclusion weights; pseudo-PSUs are masked and are
+not documented to be whole blocks; positivity at the truncation level and the
+convergence of the fits concern quantities that are not observed. The draft
+is asymptotic in the number of blocks and gives no finite-sample guarantee at
+30 pairs. What its interval is about is not the finite-population average
+treatment effect. It is the population mean of the estimating function at
+the pooled regressions or, under a further lemma for fixed blocks with two
+whole independent blocks in every pair, the covariate-standardized
+difference under the law that generated the population. A causal reading
+needs identification assumptions that the draft does not make. Everything
+else this function accepts is kept as software and is not covered by the
+draft: other numbers of folds and the silent reduction of <code>cf_folds</code>, strata
+with other than two PSUs, the comparison arms, continuous outcomes,
+replicate-weight variance, multiple imputation and relative effects.</p>
+<p>A call in that configuration, for a design <code>des</code> with two PSUs in every
+stratum:</p>
+<p></p><div class="sourceCode r"><pre><code><span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">20261123</span><span class="op">)</span></span>
+<span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/svytmle.html">svytmle</a></span><span class="op">(</span><span class="va">des</span>, outcome <span class="op">=</span> <span class="st">"y"</span>, treatment <span class="op">=</span> <span class="st">"a"</span>, covariates <span class="op">=</span> <span class="va">covs</span>,</span>
+<span>               subset <span class="op">=</span> <span class="op">~</span> <span class="va">in_population</span>,</span>
+<span>               learners <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"SL.glm"</span>, <span class="st">"SL.gam"</span>, <span class="st">"SL.glmnet"</span><span class="op">)</span>, arms <span class="op">=</span> <span class="st">"cf"</span>,</span>
+<span>               cf_folds <span class="op">=</span> <span class="fl">2</span>, g_bound <span class="op">=</span> <span class="fl">0.05</span>, level <span class="op">=</span> <span class="fl">0.95</span>,</span>
+<span>               nuisance_weights <span class="op">=</span> <span class="st">"survey"</span>,</span>
+<span>               fold_rule <span class="op">=</span> <span class="st">"psu_within_strata"</span>, strict_folds <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>               aipw <span class="op">=</span> <span class="cn">TRUE</span>, return_oof <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
+<span><span class="va">fit</span><span class="op">$</span><span class="va">scope</span><span class="op">$</span><span class="va">covered</span>    <span class="co"># TRUE, or see fit$scope$why_not</span></span>
+<span><span class="va">fit</span><span class="op">$</span><span class="va">folds</span>            <span class="co"># save with the result</span></span></code></pre><p></p></div>
 <p><strong>Relation to the arXiv preprint.</strong> The engine is a port of the reference
 implementation accompanying Karim (2026). Scripts in
 <code>system.file("equivalence", package = "svytmle")</code> compare the two at fixed
@@ -327,7 +531,14 @@ properties.</p>
 cross-validation) comes from R's RNG: call <code><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed()</a></code> before
 <code>svytmle()</code>. No random numbers are consumed between your <code><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed()</a></code>
 and the engine, and <code>arms = "all"</code> runs the arms in a fixed order, so a fit
-is reproducible given the same seed, data, and package versions.</p>
+is reproducible given the same seed, data, and package versions. The
+versions of <code>svytmle</code>, <code>tmle</code>, <code>SuperLearner</code>, <code>survey</code> and R that computed
+a fit are returned in <code>$versions</code>. The options added in version 0.1.3.9000
+(<code>fold_rule</code>, <code>strict_folds</code>, <code>folds</code>, <code>aipw</code>, <code>return_oof</code>,
+<code>fold_disagreement</code>, <code>rare_level_min</code>) leave a call that does not use them
+exactly as it was in 0.1.3: same folds, same estimates, same state of the
+random-number generator afterwards. <code>aipw</code>, <code>return_oof</code> and
+<code>rare_level_min</code> use no random numbers at all.</p>
     </div>
     <div class="section level2">
     <h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a></h2>

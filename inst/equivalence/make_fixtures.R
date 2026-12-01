@@ -2,7 +2,7 @@
 # make_fixtures.R — generate the stored CERTIFIED-REFERENCE values used by
 # tests/testthat/test-equivalence.R. Developer-only: needs the survey-tmle2
 # working repo (env SVYTMLE_REF). The fixtures freeze the output of the
-# reference codes/estimators.R (NOT the package) so the tests remain an
+# corrected reference codes/estimators.R (not the package) so the tests remain an
 # independent regression gate for the package.
 #   fixture ref_sim_glm.rds   : SL.glm-only, all arms (CV self-skips)
 #   fixture ref_sim_full.rds  : default 3-learner library, all five arms
@@ -27,7 +27,7 @@ ver <- list(
   pkgs = vapply(c("tmle", "SuperLearner", "survey", "surveyCV", "earth", "glmnet"),
                 function(p) as.character(utils::packageVersion(p)), character(1)),
   generated = format(Sys.time(), tz = "UTC", usetz = TRUE),
-  source = "survey-tmle2/codes/estimators.R (reference), draw: standard/simple pop_seed 20260606 sample_seed 42"
+  source = "survey-tmle2/codes/estimators.R (corrected engine, Git blob 3c92b5bdf7165d35a2f76ae21d73ffadea5d0a4a), draw: standard/simple pop_seed 20260606 sample_seed 42"
 )
 
 set.seed(SEED)

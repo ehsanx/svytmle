@@ -1,31 +1,10 @@
-# Reproducibility — software environment (svytmle)
+# Reproducibility environments
 
-The package's equivalence checks compare it with the **as-run pipeline of
-the arXiv preprint** Karim (2026), arXiv:2606.30918 (see `inst/equivalence/`):
+The current manuscript was run with the archived 0.1.3.9000 build. The [manuscript repository](https://github.com/ehsanx/svytmle3/tree/c51c76f) includes that source, the original environment and the complete analysis reports.
 
-- **Gate (b)** — on a fixed-seed simulated draw, `svytmle(arms = "all")` is
-  **bitwise identical** to the reference implementation
-  (`survey-tmle2/codes/estimators.R`, the engine behind the preprint).
-- **Gate (a)** — with seed `20260607` and the default library
-  `SL.glm + SL.earth + SL.glmnet`, the package reproduces the preprint
-  repository's locked five-arm NHANES preview
-  (`Nhanes/results/local_preview_summary.csv`) at its quoted (4-decimal)
-  precision for the primary Fully-Aware-CF row and the three single-fit
-  rows of every example; per-arm full-precision deltas against the locked
-  RDS are reported in the gate output. The CV comparison row is the
-  documented exception (the preview predates the engine's CV-arm
-  refinement; the pre-fix engine reproduces it bitwise — see
-  `inst/equivalence/README.md`).
+Version 0.1.4 checks the corrected reference engine on identical local inputs and seeds. The older NHANES tables came from the July ARC single-imputation run. In the e-cigarette example, the reconstructed domain covariates match the cached local frame. Replaying estimator seed 20261607 recovers all five ARC rows at four decimal places. The local example previously used seed 20260607. The cross-fitted estimate moved from +2.58 to +4.23 percentage points when only the fitting seed changed. The installed package includes the full comparison and commands in `system.file("equivalence", "README.md", package = "svytmle")`.
 
-Both gates were run in the **local** environment below — the same
-environment that produced the locked NHANES preview — which is what makes
-bitwise comparison meaningful for gate (b). On other package versions or
-BLAS builds, SuperLearner/tmle numerics can shift in the trailing digits;
-the testthat suite detects a version mismatch and falls back to a loose
-tolerance, but the recorded equivalence results refer to the environment
-below.
-
-## Package-gate environment (local; also produced the locked NHANES preview)
+## Local validation environment
 
 `R version 4.5.1 (2025-06-13 ucrt)`
 

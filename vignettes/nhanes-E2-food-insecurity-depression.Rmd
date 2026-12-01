@@ -1,75 +1,25 @@
 ---
-title: "NHANES application: food insecurity and depression"
+title: "Food insecurity and depression in the earlier NHANES study"
 output: rmarkdown::html_vignette
 vignette: >
-  %\VignetteIndexEntry{NHANES application: food insecurity and depression}
+  %\VignetteIndexEntry{Food insecurity and depression in the earlier NHANES study}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---
 
-```{r, include = FALSE}
-knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
-prev <- read.csv(system.file("extdata", "nhanes_five_arm_preview.csv",
-                             package = "svytmle"))
+This example examines the association between food insecurity and depressive symptoms. Its five-arm table compares weighting in estimation and variance.
+
+### Archived single-imputation estimates
+
+The table reproduces the July 2026 ARC analysis for the [earlier preprint](https://arxiv.org/abs/2606.30918v2). Estimates and intervals are prevalence differences on the proportion scale.
+
+```{r, echo=FALSE}
+tab <- read.csv(system.file("extdata", "nhanes_five_arm_preview.csv", package = "svytmle"))
+knitr::kable(tab[tab$example == "E2", c("method", "b", "se", "lcl", "ucl", "df")],
+             col.names = c("Method", "Estimate", "SE", "Lower", "Upper", "Design / residual df"),
+             digits = 4, row.names = FALSE)
 ```
 
-A worked NHANES application: **food insecurity** (HFSSM adult scale,
-≥ 3 affirmatives) and **depression** (PHQ-9 ≥ 10) among adults aged ≥ 20,
-pooling six cycles (2007–2018; MEC weights `WTMEC2YR / 6`). Analytic
-domain n = 29,359; 184 PSUs in 90 strata (design df = 94). Exposure
-prevalence 19.7% and outcome prevalence 9.2% in the analytic sample
-(unweighted; survey-weighted: 14.9% and 8.1% — food insecurity is
-strongly over-represented in the unweighted sample, which is part of the
-E2 story below).
+The July driver completed covariates with one imputation and seed 20260607, then fitted all arms with seed 20261607. The local example pipeline had previously used a cached completion and fitting seed 20260607. The [archived July table](https://github.com/ehsanx/Survey-TMLE-codes/blob/1c585da/results/local_preview_summary.csv) and [R06 driver](https://github.com/ehsanx/Survey-TMLE-codes/blob/1c585da/nhanes/sensitivity/R06_mi/run.R) document the published run. The older study also provides [preparation and analysis code](https://github.com/ehsanx/Survey-TMLE-codes).
 
-Adjustment covariates: age, sex, race/ethnicity, education, family income
-(PIR), cycle, marital status, household size, insurance, BMI, and smoking.
-
-## Running the analysis
-
-Build `E2_imputed.rds` with the companion preprocessing pipeline
-(<https://github.com/ehsanx/Survey-TMLE-codes>, `nhanes/R/00–02`), then:
-
-```{r, eval = FALSE}
-library(svytmle)
-obs <- readRDS("nhanes/analytic/E2_imputed.rds")
-des <- survey::svydesign(ids = ~SDMVPSU, strata = ~SDMVSTRA,
-                         weights = ~WTMEC_POOLED, data = obs, nest = TRUE)
-set.seed(20260607)
-fit <- svytmle(des, outcome = "Y", treatment = "A",
-               covariates = attr(obs, "covs"),
-               subset = ~ inpop, arms = "all")
-fit$results
-```
-
-## Results
-
-```{r, echo = FALSE}
-knitr::kable(prev[prev$example == "E2", -(1:2)], row.names = FALSE,
-             caption = "E2, five arms (single-imputation).")
-```
-
-The table is the single-imputation preview shipped with the package. The
-Fully-Aware-CV arm fits its nuisances unweighted on this real-data domain,
-like the primary arm.
-
-**Reading it:** every arm excludes zero, but the *magnitude* depends on
-the design. The unweighted Non-Aware analysis gives a smaller risk
-difference (0.074) than the weighted arms (0.097 single-fit; 0.091
-cross-fitted): an unweighted analysis describes the sample's mix of
-respondents rather than the U.S. adult population, and here that
-distinction changes *how large* the estimated effect is, not whether its
-interval excludes zero. In this example the cross-fitted interval is
-narrower than the single-fit design-aware one (SE 0.0081 vs 0.0117); that
-is a feature of these data, not a general property of cross-fitting.
-
-## Caveats
-
-* Single-imputation preview numbers. In the arXiv preprint's headline
-  analysis (Karim, 2026, v2, Table 3; m = 40 imputations) the primary
-  cross-fitted estimate is 0.087 (0.070 to 0.103), still clearly positive.
-* BMI is adjusted as a confounder; treating it instead as a potential
-  mediator and omitting it is a natural sensitivity analysis. The preprint
-  reports E2 as stable across its alternative adjustment sets (its
-  Table 4).
-* Illustration of the estimator, not a substantive epidemiologic claim.
+For the current package workflow, see the [2015–2018 paired-stratum analysis](nhanes-paired-sleep.html).
