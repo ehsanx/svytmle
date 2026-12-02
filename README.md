@@ -3,19 +3,47 @@
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 [![R](https://img.shields.io/badge/R-%E2%89%A5%204.1-276DC3.svg)](https://www.r-project.org/)
 
-**Survey-weighted, cross-fitted TMLE of the population average treatment
-effect (ATE) for complex survey data.**
+**Survey-weighted, cross-fitted TMLE and AIPW for standardized contrasts in
+complex surveys.**
 
 `svytmle()` takes a `survey::svydesign` plus an outcome / treatment /
-covariate specification and returns a standardized contrast (a risk difference for binary outcomes). A causal interpretation requires identification assumptions. The
-nuisance models are cross-fitted on folds of whole first-stage sampling units
-(PSUs) within strata. The standard error is the stratified ultimate-cluster
-linearization variance, without a first-stage finite-population correction,
-and the confidence interval uses a Student-*t* reference on the design degrees
-of freedom (#PSUs − #strata). The function accepts the stratified, multistage,
-unequally weighted designs of real surveys (NHANES, BRFSS, NHIS, …);
-[Scope and theory](#scope-and-theory) explains which settings have
-established theoretical results.
+covariate specification and returns a standardized contrast (a risk difference
+for binary outcomes). A causal interpretation requires identification
+assumptions. The primary estimator holds out whole first-stage sampling units
+(PSUs), pools the held-out predictions for targeting, and uses stratified
+ultimate-cluster linearization without a first-stage finite-population correction.
+
+## Scope and theory
+
+Run `vignette("theory-to-software", package = "svytmle")` to draw two samples
+from the same population, choose folds for each design, and reconstruct the
+estimates and paired standard error. The tutorial is also available on pkgdown.
+[Which theory applies to my survey fit?](https://ehsanx.github.io/svytmle/articles/theory-to-software.html)
+
+Choose the row that describes the survey's **true sampling design**. Each
+result requires the design and learning conditions in its source.
+
+| Sampling design | Package configuration | Result |
+| --- | --- | --- |
+| One PSU drawn per true sampling stratum, with independent blocks arranged in fixed variance pairs | Index a block as a PSU and a pair as a stratum in `svydesign()`. Use `arms = "cf"`, `family = "binomial"`, `variance = "linearization"` and a fixed fold count. Rule S uses `fold_rule = "psu_within_strata"` and `cf_folds = 2`. Rule W uses `fold_rule = "whole_strata"` with equal numbers of pairs per fold. Set `strict_folds = TRUE` to require the chosen count. | The paired-stratum manuscript gives asymptotic results for cross-fitted AIPW and, under additional conditions on the common targeting step, pooled TMLE. Domains use the full variance design and condition on positive true-block population domain counts. [Reproduction materials v1.0.0](https://github.com/ehsanx/svyDR-code/releases/tag/v1.0.0) |
+| Multiple PSUs drawn by simple random sampling without replacement within each true sampling stratum | Use whole-PSU folds with `fold_rule = "psu_within_strata"`. The fixed fold count must divide every stratum's sampled PSU count. Use the cross-fitted estimator and ultimate-cluster linearization. | Theorem 1 and Corollary 1 cover AIPW and a pooled TMLE variant for a finite-population score contrast under their conditions. [Finite-population methods preprint](https://arxiv.org/abs/2610.36402v1) |
+| Replicate variance, Gaussian outcomes, multiple imputation, relative effects, or the single-fit and internal-CV comparison arms | The package provides these features for their documented inputs. A direct `svrepdesign` uses row-level folds. | These configurations fall outside the two results above. See `?svytmle` and the individual function reference pages. |
+
+The paired design result uses known inclusion weights and fold randomization
+independent of population generation and sampling. Either setting of
+`nuisance_weights` requires the fits to learn the target population regressions
+at the rates in the manuscript.
+Use `aipw = TRUE` to compute AIPW from the same initial fits as TMLE.
+`fit$scope` checks the realized paired configuration for S and W. The
+manuscript also covers independently drawn, uniformly balanced whole-block
+folds (U), which can be supplied through `folds`. Fold replay cannot verify
+the original randomization or the design and learning assumptions.
+
+The 2015–2018 NHANES example estimates a standardized association in the
+measured domain. Its interval treats masking and final weight adjustments as
+negligible at the inference scale. The reported Student-*t* interval uses a
+small-sample approximation to an asymptotic result. See the paired example
+and the *Theory and scope* section of `?svytmle` for details.
 
 ## How the estimator works
 
@@ -54,42 +82,6 @@ established theoretical results.
 > outcomes) and not `tmle` (i.i.d.-data TMLE; used internally here for the
 > targeting step only).
 
-## Scope and theory
-
-The package implements more than current theory covers. Accepting a design
-or option does not establish valid inference for it.
-
-- **Established results.** A separate methods paper (Karim, 2026,
-  *Finite-population inference for cross-fitted estimators of treatment
-  contrasts in stratified multistage surveys*, arXiv:2610.36402) gives sufficient
-  conditions under which the cross-fitted AIPW estimator, and a
-  pooled-targeting TMLE variant, are asymptotically normal under the joint
-  model–design law (population generation and sampling) about a
-  finite-population contrast: the census average of the AIPW estimating
-  function at the true nuisance functions. The
-  conditions include first-stage stratified simple random sampling of PSUs
-  without replacement, a fixed number of whole-PSU folds with exactly equal
-  within-stratum shares, a model for how the clusters are generated, and
-  convergence-rate conditions on the nuisance estimators. Under them the
-  ultimate-cluster variance is consistent for a with-replacement variance
-  that is at least the without-replacement design variance.
-- **One PSU per sampling stratum.** A manuscript in preparation treats whole-block holdout and the paired variance at fitted scores. It requires a prespecified pairing and assumptions about the masked units and final weights for its NHANES application.
-- **Where the package differs from the equal-allocation design.** The automatic folds are exactly balanced
-  only when the number of folds divides every stratum's PSU count, so in
-  general they are outside that exact-balance result.
-- **Numerical work for the finite-population paper (arXiv:2610.36402).** Its simulations used an
-  independent implementation, not this package. Its application used
-  `svytmle` 0.1.2 (commit `5534234`); the paper's reproduction materials
-  ([svycf-reproducibility v1.1.1](https://github.com/ehsanx/svycf-reproducibility/releases/tag/v1.1.1))
-  include that exact build.
-- **Other features** — unequal-probability selection of PSUs within strata,
-  replicate-weight designs and variance, domain analyses, multiple
-  imputation, risk and odds ratios, continuous outcomes, and the single-fit
-  and other comparison arms — are implemented but not covered by that
-  result. This neither establishes nor rules out their validity.
-
-The *Theory and scope* section of `?svytmle` gives the details.
-
 ## Installation
 
 ```r
@@ -106,7 +98,7 @@ Not yet on CRAN.
 ```r
 library(svytmle)
 
-# estimate the ATE on your own survey data:
+# Fit the standardized contrast after checking the survey design above.
 des <- survey::svydesign(ids = ~psu, strata = ~stratum, weights = ~w,
                          data = mydata)
 set.seed(1)
@@ -158,6 +150,7 @@ benchmark_compute(des, "Y", "A", covariates)              # per-estimator wall/C
 
 | Vignette | Content |
 |---|---|
+| `theory-to-software` | Match a sampling design to its result and read the fold table, scope check, estimates, and interval. |
 | `svytmle-simulation` | A worked example on the built-in simulation DGP (known truth). |
 | `nhanes-paired-sleep` | Current manuscript. The 2015–2018 measured-domain association was +2.80 points (nominal 95% interval −0.60 to +6.20). |
 | `nhanes-E1-sleep-obesity` | Earlier six-cycle short sleep and obesity analysis. |
@@ -172,25 +165,23 @@ The paired-stratum paper used version 0.1.3.9000 at [package commit `859d5b2`](h
 ## Reproducibility
 
 A fit is deterministic given `set.seed()` immediately before `svytmle()`, with
-the same data and package versions. The estimation engine is a port of the
-reference implementation accompanying the arXiv preprint (Karim, 2026); the
-scripts in `inst/equivalence/` compare the two at fixed seeds (see
-`inst/equivalence/README.md`). These comparisons check the port, not the
-estimator's statistical properties.
+the same data and package versions. The finite-population methods preprint
+used an independent simulation implementation. Its application used
+`svytmle` 0.1.2 (commit `5534234`), included in the
+[svycf-reproducibility v1.1.1 release](https://github.com/ehsanx/svycf-reproducibility/releases/tag/v1.1.1).
 
-## References
+## Citation
 
-Karim, M. E. (2026). *Cross-Fitted Survey-Weighted TMLE with Design-Based
-Variance for Causal Machine Learning.* arXiv:2606.30918.
-<https://arxiv.org/abs/2606.30918>. Code:
-<https://github.com/ehsanx/Survey-TMLE-codes>. The preprint this package
-accompanies.
+Run `citation("svytmle")` for the software citation. For the statistical
+method, cite the work that corresponds to the sampling design in the table above.
 
-Karim, M. E. (2026). *Finite-population inference for cross-fitted estimators
-of treatment contrasts in stratified multistage surveys.* arXiv:2610.36402.
-<https://arxiv.org/abs/2610.36402>. The separate methods paper.
+## Implementation history
 
-Run `citation("svytmle")` to cite the package and the preprint.
+The engine originated in the reference implementation for Karim (2026),
+*Cross-Fitted Survey-Weighted TMLE with Design-Based Variance for Causal Machine
+Learning*. That preprint documents the original estimator and four earlier
+NHANES analyses. The equivalence scripts compare the implementations at fixed
+seeds. [Equivalence scripts](https://github.com/ehsanx/svytmle/blob/master/inst/equivalence/README.md) · [Original preprint](https://arxiv.org/abs/2606.30918v2) · [Original analysis code](https://github.com/ehsanx/Survey-TMLE-codes)
 
 ## License
 

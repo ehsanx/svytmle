@@ -18,6 +18,11 @@ independent within strata. This vignette walks through the estimator on a
 simulated stratified two-stage survey where the truth is known, so you can
 check the estimate against the known target.
 
+The multi-PSU result requires equal numbers of PSUs per fold within every
+stratum. The default six sampled PSUs and five requested folds below give
+unequal counts. A worked example checks the counts for a balanced choice.
+[Which theory applies to my survey fit?](theory-to-software.html)
+
 ## Simulate a complex survey with known truth
 
 `make_population()` builds a fixed finite population (10 strata, 60

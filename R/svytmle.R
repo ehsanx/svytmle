@@ -165,17 +165,106 @@
   invisible(TRUE)
 }
 
-#' Survey-weighted cross-fitted TMLE for the population ATE
+#' Survey-weighted cross-fitted TMLE for a standardized contrast
 #'
-#' Estimates the population average treatment effect (risk difference) from
-#' complex survey data. Nuisance models are cross-fitted on folds of whole
-#' first-stage sampling units (PSUs) within strata, targeting is one pooled
-#' survey-weighted step, and the standard error is the stratified
-#' ultimate-cluster linearization variance. The default `arms = "cf"` is the
-#' recommended cross-fitted estimator; `arms = "all"` adds four
-#' design-awareness comparison arms.
+#' Estimates a covariate-standardized contrast (a risk difference for binary
+#' outcomes) from complex survey data. A causal interpretation requires
+#' identification assumptions. The primary estimator cross-fits nuisance
+#' models on whole first-stage sampling units (PSUs), pools the held-out
+#' predictions for targeting, and uses stratified ultimate-cluster linearization.
+#' Use `arms = "cf"` for this estimator. `arms = "all"` adds four comparison arms.
 #'
 #' @details
+#' **Theory and scope.** Match the configuration to the true sampling design.
+#' The results below are asymptotic and require the design, overlap and
+#' nuisance-learning conditions in the corresponding paper. The package's
+#' Student-t interval uses the design degrees of freedom as an approximation.
+#' For two worked designs and a reconstruction of the estimates and paired
+#' standard error, see `vignette("theory-to-software", package = "svytmle")`.
+#'
+#' **One PSU per true sampling stratum with paired variance.** The manuscript
+#' *Cross-fitted treatment contrasts when one primary sampling unit is drawn
+#' per stratum* treats independent blocks formed by one-PSU sampling strata
+#' or certainty PSUs, known inclusion weights, and fold randomization
+#' independent of population generation and sampling. Set a PSU in the design
+#' object to represent a block and a stratum to represent a fixed pair of
+#' blocks. Use `arms = "cf"`,
+#' `family = "binomial"` and `variance = "linearization"`. Option `aipw = TRUE`
+#' returns cross-fitted AIPW from the same initial fits. The result for one
+#' pooled targeting step also requires a product rate for the maximum outcome
+#' and propensity errors across folds, along with the other targeting
+#' conditions in the manuscript.
+#'
+#' * Use `strict_folds = TRUE` to require the chosen fold count. For rule S,
+#'   use `fold_rule = "psu_within_strata"` and `cf_folds = 2` to put one block of
+#'   each pair in each fold. For rule W, use `fold_rule = "whole_strata"` and
+#'   choose `cf_folds` to divide the number of pairs, so each fold has an equal
+#'   number of intact pairs. The manuscript also covers uniformly balanced
+#'   whole-block assignment (rule U), which the caller can supply via `folds`.
+#' * Either `nuisance_weights` setting requires training-fold fits that learn
+#'   the target population regressions at the required rates. Propensities
+#'   have fixed truncation bounds, and the initial outcome predictions are
+#'   clipped to `[0.001, 0.999]` before the pooled step. The updated predictions
+#'   enter the score without a second clip.
+#' * For a population-defined domain, pass the full design and specify
+#'   `subset`. The result conditions on positive true-block population domain
+#'   counts. A block with zero sampled domain members remains in its pair
+#'   with a zero contribution. Supply the full-design fold table to verify
+#'   folds for such blocks. The returned `folds` table lists analysed units,
+#'   and an empty unit can reduce the reported design degrees of freedom.
+#'
+#' `fit$scope$covered` checks the realized paired configuration for rules S
+#' and W. `scope$why_not` and `scope$notes` describe the checks. A supplied
+#' fold table supports replay and diagnostics on realized assignments. The
+#' check cannot verify the original randomization or the statistical
+#' assumptions. With rule U, the assumptions must be checked against the
+#' manuscript.
+#'
+#' The paired theorem gives results for a finite-population score contrast and,
+#' under additional conditions, a contrast under the population-generating
+#' law. For the 2015--2018 public NHANES example, the reported interval concerns
+#' the standardized association among adults with both measurements,
+#' conditional on the positive domain counts in the true blocks. It assumes
+#' that masking and final weight adjustments have negligible effects at the
+#' inference scale. Use
+#' `print(fit, estimand_label = "standardized prevalence difference")`
+#' to label a standardized association.
+#'
+#' **Multiple sampled PSUs per true sampling stratum.** Karim (2026,
+#' arXiv:2610.36402v1, Theorem 1 and Corollary 1) covers cross-fitted AIPW and a
+#' pooled TMLE variant about the census average of the AIPW score at the true
+#' nuisance functions under the joint model--design law. The first stage
+#' selects PSUs by stratified simple random sampling without replacement.
+#' The second stage can have unequal selection probabilities. Use whole-PSU
+#' folds within strata, with a fixed fold count that divides every stratum's
+#' sampled PSU count and equal allocation within each stratum. The
+#' ultimate-cluster variance estimates a with-replacement variance that is
+#' at least the without-replacement design variance under these conditions.
+#' Apply the nuisance-rate, targeting and other regularity conditions in the
+#' paper.
+#'
+#' **Other fits.** Replicate-weight variance, the Gaussian outcome branch,
+#' relative effects, multiple imputation and the single-fit and internal-CV
+#' comparisons fall outside these two results. A direct replicate-weight
+#' design uses row-level folds. An automatic two-to-one split of three PSUs
+#' does not satisfy the equal-allocation result.
+#'
+#' **Paired-design example.** Let `des` contain two blocks in each variance
+#' pair and `in_population` identify a fixed domain.
+#'
+#' ```r
+#' set.seed(20261123)
+#' fit <- svytmle(des, outcome = "y", treatment = "a", covariates = covs,
+#'                subset = ~ in_population,
+#'                learners = c("SL.glm", "SL.gam", "SL.glmnet"), arms = "cf",
+#'                cf_folds = 2, g_bound = 0.05, level = 0.95,
+#'                nuisance_weights = "survey",
+#'                fold_rule = "psu_within_strata", strict_folds = TRUE,
+#'                aipw = TRUE, return_oof = TRUE)
+#' fit$scope
+#' fit$folds
+#' ```
+#'
 #' The primary estimator (`"cf"`, *Fully-Aware-CF*) is:
 #'
 #' * **PSU-level cross-fitting.** Folds are whole PSUs within strata (a PSU is
@@ -290,112 +379,6 @@
 #' `family = "gaussian"` allows a bounded continuous outcome. Designs declared
 #' as PPS without replacement and calibrated or post-stratified designs are
 #' rejected.
-#'
-#' **Theory and scope.** The function accepts more designs and options than
-#' current theory covers, and accepting an input does not establish valid
-#' inference for it. A separate methods paper (Karim, 2026, arXiv:2610.36402;
-#' see References) gives sufficient conditions under which the cross-fitted
-#' AIPW estimator, and a pooled-targeting TMLE variant, are asymptotically
-#' normal under the joint model--design law (population generation and
-#' sampling) about a finite-population contrast: the census average of the
-#' AIPW estimating function at the true nuisance functions. The conditions
-#' include stratified simple random
-#' sampling of PSUs without replacement at the first stage (the second stage
-#' may use unequal probabilities), a fixed number of whole-PSU folds with
-#' exactly equal within-stratum shares, a model for how the population's
-#' clusters are generated, convergence-rate conditions on the nuisance
-#' estimators, targeting conditions and further regularity conditions. Under
-#' them the ultimate-cluster variance estimator is consistent for a
-#' with-replacement variance that is at least the without-replacement design
-#' variance. The result is asymptotic; it does not establish the finite-sample
-#' accuracy of the Student-t or any other interval. The automatic folds
-#' described above are exactly balanced only when `V` divides every stratum's
-#' PSU count, so in general they are outside that exact-balance result. The
-#' paper's simulations used an independent implementation and do not test
-#' this package's functions. Unequal-probability selection of PSUs within
-#' strata, replicate-weight designs and variance, domain analyses, multiple
-#' imputation, relative effects, continuous outcomes and the comparison arms
-#' are implemented but are not covered by that result; this neither
-#' establishes nor rules out their validity.
-#'
-#' **Designs that draw one PSU per stratum (paired variance strata).** The
-#' result above needs every stratum in every training fold. Designs such as
-#' NHANES draw one PSU from each design stratum, and their public files release
-#' variance strata that hold two pseudo-PSUs each, so cross-fitting by PSU holds
-#' out whole design strata. A separate manuscript in preparation treats this case;
-#' its results await peer review. It covers the
-#' cross-fitted AIPW estimator, and the TMLE with one targeting step pooled over
-#' the folds, when whole *blocks* are held out and the variance is estimated
-#' from fixed *pairs* of blocks. A block is a design stratum from which one PSU
-#' is drawn, or a PSU taken with certainty. In the design object passed to this
-#' function a PSU plays the part of a block and a stratum the part of a pair, so
-#' every stratum must hold exactly two PSUs. The computation that the draft is
-#' about is this configuration, and no other:
-#'
-#' * `arms = "cf"` (with `aipw = TRUE` for the AIPW estimate from the same
-#'   fits), a binary outcome and `variance = "linearization"`;
-#' * a number of folds fixed in advance, with `strict_folds = TRUE`, and one of
-#'   two fold rules: rule (S), `fold_rule = "psu_within_strata"` with
-#'   `cf_folds = 2`, which puts one PSU of every stratum in each fold; or rule
-#'   (W), `fold_rule = "whole_strata"` with a `cf_folds` that divides the number
-#'   of strata, which keeps the two PSUs of a stratum together;
-#' * nuisance fits on the training folds only. Either setting of
-#'   `nuisance_weights` is allowed. The setting decides which regressions the
-#'   fits estimate, which bears on an assumption and not on the computation;
-#' * propensities truncated at `g_bound` and outcome fits clipped at 0.001
-#'   before one pooled targeting step, and no clipping after it;
-#' * the variance on the full design, also for a subpopulation selected with
-#'   `subset`. An empty sampled PSU contributes zero. To verify its fold, supply the
-#'   original assignment for all design PSUs. Retain that table for future fits because
-#'   the returned fold table lists the analysed PSUs. The domain result conditions on positive *population*
-#'   counts in the true blocks. Those counts are unobserved. Design degrees of freedom
-#'   use PSUs with analysed rows, so an empty unit can reduce the reported degrees of freedom.
-#'
-#' For a standardized association, use
-#' `print(fit, estimand_label = "standardized prevalence difference")`.
-#' This changes the printed heading only. For two folds, the RMS values in
-#' `fold_disagreement` equal half the corresponding between-fit distances.
-#'
-#' The `scope` element of a fit says whether a call was of this kind
-#' (`scope$covered`) and, if not, why not (`scope$why_not`). It describes the
-#' computation. It cannot say whether the assumptions of the draft hold. For
-#' public NHANES files several of them are open: the released weights are
-#' adjusted and are not known inclusion weights; pseudo-PSUs are masked and are
-#' not documented to be whole blocks; positivity at the truncation level and the
-#' convergence of the fits concern quantities that are not observed. The draft
-#' is asymptotic in the number of blocks and gives no finite-sample guarantee at
-#' 30 pairs. What its interval is about is not the finite-population average
-#' treatment effect. It is the population mean of the estimating function at
-#' the pooled regressions or, under a further lemma for fixed blocks with two
-#' whole independent blocks in every pair, the covariate-standardized
-#' difference under the law that generated the population. A causal reading
-#' needs identification assumptions that the draft does not make. Everything
-#' else this function accepts is kept as software and is not covered by the
-#' draft: other numbers of folds and the silent reduction of `cf_folds`, strata
-#' with other than two PSUs, the comparison arms, continuous outcomes,
-#' replicate-weight variance, multiple imputation and relative effects.
-#'
-#' A call in that configuration, for a design `des` with two PSUs in every
-#' stratum:
-#'
-#' ```r
-#' set.seed(20261123)
-#' fit <- svytmle(des, outcome = "y", treatment = "a", covariates = covs,
-#'                subset = ~ in_population,
-#'                learners = c("SL.glm", "SL.gam", "SL.glmnet"), arms = "cf",
-#'                cf_folds = 2, g_bound = 0.05, level = 0.95,
-#'                nuisance_weights = "survey",
-#'                fold_rule = "psu_within_strata", strict_folds = TRUE,
-#'                aipw = TRUE, return_oof = TRUE)
-#' fit$scope$covered    # TRUE, or see fit$scope$why_not
-#' fit$folds            # save with the result
-#' ```
-#'
-#' **Relation to the arXiv preprint.** The engine is a port of the reference
-#' implementation accompanying Karim (2026). Scripts in
-#' `system.file("equivalence", package = "svytmle")` compare the two at fixed
-#' seeds; such comparisons check the port, not the estimator's statistical
-#' properties.
 #'
 #' **Reproducibility.** All randomness (fold assignment, SuperLearner
 #' cross-validation) comes from R's RNG: call `set.seed()` before
@@ -576,13 +559,14 @@
 #'     realized folds follow (`rule`: `"S"`, `"W"` or `NA`), the reasons when
 #'     it is not covered (`why_not`), and notes on the sample. See Details.
 #'
-#' @references Karim, M. E. (2026). Cross-Fitted Survey-Weighted TMLE with
-#'   Design-Based Variance for Causal Machine Learning. arXiv:2606.30918.
-#'   <https://arxiv.org/abs/2606.30918>
+#' @references Karim, M. E. (2026). Cross-fitted treatment contrasts when one
+#'   primary sampling unit is drawn per stratum. Manuscript. Version 1.0.0
+#'   reproduction materials are available at
+#'   <https://github.com/ehsanx/svyDR-code/releases/tag/v1.0.0>.
 #'
 #'   Karim, M. E. (2026). Finite-population inference for cross-fitted
 #'   estimators of treatment contrasts in stratified multistage surveys.
-#'   arXiv:2610.36402. <https://arxiv.org/abs/2610.36402>
+#'   arXiv:2610.36402v1. <https://arxiv.org/abs/2610.36402v1>
 #'
 #' @seealso [svytmle_mi()] for multiple-imputation (Rubin) pooling;
 #'   [svyaipw()] for the AIPW comparator; [riskratio()] / [oddsratio()] for

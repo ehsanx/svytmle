@@ -1,0 +1,175 @@
+---
+title: "Which theory applies to my survey fit?"
+description: "Choose folds from the sampling design, reconstruct the AIPW and TMLE estimates, and interpret the design-based interval."
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Which theory applies to my survey fit?}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+```
+
+Start with the survey's sampling documentation. Two primary sampling units
+(PSUs) in a file's variance stratum can arise in two ways. A survey can draw
+one PSU from each of two sampling strata and pair them for variance estimation.
+It can also draw two PSUs from a single sampling stratum. The file can look
+the same in both cases, but the papers use different arguments for the interval.
+
+| What did the survey draw? | What goes in `svydesign()`? | Which fold allocation does the result use? |
+|---|---|---|
+| One PSU per true stratum, with independent strata in fixed variance pairs | `ids` identifies the sampled block, `strata` its variance pair | For split-pair folds (rule S), put one block from each pair in each of two folds. |
+| Several PSUs by simple random sampling without replacement in each true stratum | `ids` identifies the sampled PSU, `strata` its true sampling stratum | Put an equal number of whole PSUs from **each** stratum in **each** fold. |
+
+## One PSU per sampling stratum
+
+In this example, the pairing is fixed before the draw. Strata 1 and 2 form
+pair 1, strata 3 and 4 form pair 2, and so on. We draw one PSU in each of
+24 strata. Everyone sampled from a given stratum belongs to the same block.
+On an actual survey, use the pair definitions supplied for that design.
+
+```{r paired-design, message = FALSE}
+library(svytmle)
+pop <- make_population("standard", "simple", H = 24L, J_per_stratum = 8L,
+                       M_per_psu = 80L, truth_M = 1e4L)
+covs <- c("L1", "L2", "L3", "L4")
+one <- draw_sample(pop, base_m = 1L, sample_seed = 17L)
+one$pair <- (one$strata + 1L) %/% 2L
+paired_design <- survey::svydesign(ids = ~strata, strata = ~pair,
+                                   weights = ~weight, data = one)
+```
+
+Use two folds and request AIPW alongside TMLE so both estimators use the same
+held-out predictions. The initial outcome and exposure regressions use the
+training survey weights here. Either nuisance-weight setting requires those
+fits to learn the population regressions at the rates assumed in the paper.
+R's binomial GLM can warn about non-integer successes because the survey
+weights are fractional.
+
+```{r paired-fit, warning = FALSE}
+set.seed(81)
+paired <- svytmle(paired_design, "Y", "A", covs, learners = "SL.glm",
+                  arms = "cf", family = "binomial", variance = "linearization",
+                  fold_rule = "psu_within_strata", cf_folds = 2L,
+                  strict_folds = TRUE, nuisance_weights = "survey",
+                  aipw = TRUE, return_oof = TRUE)
+head(paired$folds, 6)
+paired$scope[c("rule", "covered", "why_not", "notes")]
+```
+
+Each row of `folds` represents one block. Rule S assigns the two members of
+each pair to opposite folds at random. When `covered` is true, the package has
+recognized a paired configuration. Two PSUs drawn within a single true
+stratum can produce the same fold table. The survey documentation must establish
+how the blocks were sampled, how the pairs were formed and what the weights
+represent. The result assumes independent blocks, known inclusion weights and
+fold randomization independent of the population and sampling draws.
+
+The paired manuscript also treats holding out intact pairs (rule W). Use
+`fold_rule = "whole_strata"` with a fixed fold count that divides the number
+of pairs. For rule U, supply an independently randomized, uniformly balanced
+partition of whole blocks through `folds`. The scope check recognizes the
+realized shapes S and W. Replaying a fold table cannot recover its randomization.
+
+## Reconstruct the two estimates
+
+Each row of `paired$oof` is a person held out when the regressions were fitted.
+`Q1` and `Q0` are their predicted outcome risks under the two exposure levels,
+and `g` is their estimated probability of exposure after truncation. The AIPW
+score starts with the predicted risk difference and adds a residual correction
+from the person's observed exposure group. Its survey-weighted mean gives the
+`AIPW-CF` estimate.
+
+```{r estimates}
+o <- paired$oof
+score <- with(o, Q1 - Q0 + A / g * (Y - Q1) - (1 - A) / (1 - g) * (Y - Q0))
+aipw_estimate <- weighted.mean(score, o$weight)
+tmle_estimate <- with(o, weighted.mean(Q1_star - Q0_star, weight))
+paired$results[, c("method", "b", "se", "df", "lcl", "ucl")]
+c(AIPW = aipw_estimate, TMLE = tmle_estimate)
+```
+
+TMLE pools the held-out predictions for one survey-weighted logistic update
+with a coefficient per exposure level. The weighted difference of the updated
+risks, `Q1_star - Q0_star`, gives the `Fully-Aware-CF` estimate. A value of
+0.01 in column `b` corresponds to one percentage point. In an observational
+survey this is a standardized risk difference. A causal reading requires
+additional identification assumptions.
+
+The paired manuscript's Theorem 1 gives the AIPW result. Proposition 1 and
+Corollary 2 give conditions for pooled TMLE to have the same first-order
+estimate and standard error. These include a rate condition on the product of
+the largest outcome and propensity errors across folds. `paired$targeting$solved`
+checks the two fitted score equations. In this draw, `scope$notes` also flags
+a targeting coefficient larger in magnitude than `g_bound`. That is a
+finite-sample diagnostic worth reporting alongside the two estimates.
+Convergence rates and population overlap require separate justification.
+[Paired manuscript reproduction materials](https://github.com/ehsanx/svyDR-code/releases/tag/v1.0.0)
+
+## Where the paired standard error comes from
+
+For AIPW, centre each person's score at the estimate, multiply by their share
+of the total weight, and sum within each block. Under rule S each pair has one
+block in each fold, so each cell below is one block total. The squared
+differences between partners add up to the reported variance.
+
+```{r paired-se}
+o$contribution <- o$weight * (score - aipw_estimate) / sum(o$weight)
+totals <- xtabs(contribution ~ stratum + fold, data = o)
+paired_se <- sqrt(sum((totals[, 1] - totals[, 2])^2))
+c(from_pairs = paired_se, reported = paired$results$se[paired$results$method == "AIPW-CF"])
+```
+
+Theorem 1 gives asymptotically conservative coverage for the census mean of
+the AIPW score evaluated at the true population regressions. Inference for the
+standardized contrast under the population-generating law uses additional
+conditions in Lemma S. The package uses a Student-*t* critical value with
+design degrees of freedom (12 pairs here) as a small-sample approximation.
+
+For a population-defined domain, pass the full design and use `subset` in
+`svytmle()`. Fits and the weight denominator use domain members. A block with
+zero sampled members contributes zero to its variance pair. Corollary 3
+conditions on positive **population** domain counts in the true blocks.
+For the public NHANES example, interpreting the interval also assumes that
+masking and final weight adjustments have negligible effects at the inference
+scale. [Worked NHANES domain analysis](nhanes-paired-sleep.html)
+
+## Several PSUs per sampling stratum
+
+Now draw four PSUs per true stratum by simple random sampling without
+replacement from the same frame. The design uses the original sampling strata.
+Choose two folds in advance. Each stratum then contributes two PSUs to each
+fold. Check the realized counts directly.
+
+```{r multi-psu, warning = FALSE}
+four <- draw_sample(pop, base_m = 4L, sample_seed = 23L)
+multi_design <- survey::svydesign(ids = ~cluster, strata = ~strata,
+                                  weights = ~weight, data = four)
+set.seed(82)
+multi <- svytmle(multi_design, "Y", "A", covs, learners = "SL.glm",
+                 arms = "cf", family = "binomial", variance = "linearization",
+                 fold_rule = "psu_within_strata", cf_folds = 2L,
+                 strict_folds = TRUE, nuisance_weights = "survey", aipw = TRUE)
+counts <- with(multi$folds, table(stratum, fold))
+head(counts)
+all(counts == 2L)
+multi$scope$covered
+```
+
+The first check is true and the paired scope flag is false. For this design
+the relevant results are Theorem 1 (AIPW) and Corollary 1 (pooled TMLE) of
+the finite-population preprint. Their target is the census average of the
+score at the true regressions. Under the paper's design, learning and
+targeting conditions, ultimate-cluster linearization without a first-stage
+finite-population correction estimates a with-replacement variance that can
+exceed the sampling variance. [Finite-population methods preprint](https://arxiv.org/abs/2610.36402v1)
+
+With three sampled PSUs in a stratum, two folds would split them 2–1.
+`strict_folds = TRUE` enforces the requested fold **count**. Equal allocation
+requires that the count divide the number of sampled PSUs in every stratum.
+Replicate-weight intervals, Gaussian outcomes, multiple imputation, relative
+effects, and the single-fit and internal-CV comparison arms also fall outside
+these two results. See the [package overview](svytmle-overview.html) for those
+workflows.

@@ -9,6 +9,12 @@ vignette: >
 
 Among 10,393 examined adults aged 20 or older with measured BMI and reported weekday sleep, the adjusted obesity prevalence was **2.80 percentage points higher** for those sleeping under seven hours than for those sleeping at least seven hours (SE 1.66, nominal 95% *t* interval −0.60 to +6.20). The target is a standardized association among adults with both measurements who were not known to be pregnant. Obesity means measured BMI ≥30 kg/m². The released sleep variable gives the main weekday sleep period derived from reported sleep and wake times.
 
+The full analysis scripts, saved results and appendix calculations are in the paper's [v1.0.0 reproduction release](https://github.com/ehsanx/svyDR-code/releases/tag/v1.0.0).
+
+To see why the variance uses pairs, and how to read the paired scope check on
+a fit you can run without downloading NHANES data, see
+[Which theory applies to my survey fit?](theory-to-software.html).
+
 ### Get the public data
 
 Run the chunks in order in an R session with `svytmle`, `survey`, `foreign`, `gam` and `glmnet` installed. The forest comparison also uses `ranger` (0.18.0 in the paper). The example downloads five public NCHS tables per cycle. The depression questionnaire was used only in a separate sensitivity analysis. [2015–2016 tables](https://wwwn.cdc.gov/nchs/nhanes/continuousnhanes/default.aspx?BeginYear=2015) · [2017–2018 tables](https://wwwn.cdc.gov/nchs/nhanes/continuousnhanes/default.aspx?BeginYear=2017)
@@ -51,7 +57,7 @@ d <- subset(d, RIDSTATR == 2 & WTMEC2YR > 0)
 
 ### Define the measured domain and adjustment variables
 
-The survey design includes everyone examined with a positive examination weight. The fitted models adjust for age, sex, six-category race and ethnicity, education, survey cycle, smoking, marital status, recreational physical activity, and income-to-poverty ratio with a missing-income indicator. The prespecified missing-value rule assigns the four infrequently missing categorical variables to the categories shown below. The exposure and outcome placeholders outside the domain allow the full design to be retained for variance estimation.
+The survey design includes everyone examined with a positive examination weight. The fitted models adjust for age, sex, six-category race and ethnicity, education, survey cycle, smoking, marital status, recreational physical activity, and income-to-poverty ratio with a missing-income indicator. A deterministic rule fills missing values in four categorical variables with the categories shown below. The exposure and outcome placeholders outside the domain allow the full design to be retained for variance estimation.
 
 ```{r survey-design, eval=FALSE}
 d$eligible <- d$RIDAGEYR >= 20 & !(d$RIDEXPRG %in% 1)
@@ -104,11 +110,11 @@ primary <- fit_sleep(learners)
 primary$results[primary$results$method == "Fully-Aware-CF", ]
 ```
 
-The variance uses the full survey design. The nominal 95% interval uses a *t* reference with 30 degrees of freedom as a small-sample approximation. Its interpretation conditions on domain population counts and prespecified pairs of independent blocks, assumes adequate convergence of the nuisance fits, and requires negligible effects of masking and final weight adjustments at the inference scale. The public identifiers cannot establish those conditions.
+The variance uses the full survey design. The nominal 95% interval uses a *t* reference with 30 degrees of freedom as a small-sample approximation. Its interpretation conditions on true-block population domain counts. It assumes independent blocks paired independently of population generation and sampling, adequate convergence of the nuisance fits, and negligible effects of masking and final weight adjustments at the inference scale. The public identifiers cannot establish those conditions.
 
-### Compare the learner libraries
+### Random forest sensitivity
 
-The post hoc sensitivity adds a 500-tree probability forest to both nuisance regressions on the same folds. The estimated difference was **+2.56 points** (SE 1.70, nominal 95% interval −0.91 to +6.02). The conditional below lets both versions fit the sensitivity. Version 0.1.4 additionally returns the weights of the original ensembles and accepts a custom print label.
+The comparison adds a 500-tree probability forest to both nuisance regressions on the same folds. The estimated difference was **+2.56 points** (SE 1.70, nominal 95% interval −0.91 to +6.02). The conditional below lets both versions fit the sensitivity. Version 0.1.4 additionally returns the weights of the original ensembles and accepts a custom print label.
 
 ```{r forest, eval=FALSE}
 with_reporting <- utils::packageVersion("svytmle") >= "0.1.4"

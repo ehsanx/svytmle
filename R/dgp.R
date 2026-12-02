@@ -34,7 +34,7 @@
   list(nodes = e$values[o], weights = sqrt(pi) * (e$vectors[1, o])^2)
 }
 
-# ---- RNG scoping: keep DGP/sample RNG from leaking into SuperLearner CV -----
+# ---- RNG scoping for data generation, sampling and SuperLearner CV ---------
 .scoped_seed <- function(seed, expr) {
   if (is.null(seed)) return(force(expr))
   has_old <- exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)

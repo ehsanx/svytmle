@@ -17,9 +17,9 @@ small simulated survey so it runs in seconds. The primary estimator is
 `svytmle(arms = "cf")` (binary risk difference); the remaining pieces —
 relative effects, continuous outcomes, multiple imputation, the AIPW
 comparator, and replicate-weight variances — are additive extensions. The real
-NHANES workflow is shown (not run) at the end. Which of these settings have
-established theoretical results is summarized under *Theory and scope* in
-`?svytmle`.
+NHANES workflow is shown (not run) at the end. To choose folds for your
+sampling design and interpret the scope check, see
+[Which theory applies to my survey fit?](theory-to-software.html).
 
 ```{r setup}
 library(svytmle)

@@ -1,13 +1,13 @@
 #' svytmle: survey-weighted cross-fitted TMLE with design-based variance
 #'
-#' Cross-fitted, survey-weighted targeted maximum likelihood estimation of
-#' the population average treatment effect from complex survey data, with
-#' folds of whole first-stage sampling units (PSUs) within strata and the
-#' stratified ultimate-cluster linearization variance (no first-stage
-#' finite-population correction). See [svytmle()] for the estimator, its
-#' implementation choices and the settings covered by available theory,
-#' `vignette(package = "svytmle")` for the NHANES and simulation tutorials,
-#' and `citation("svytmle")` for references.
+#' [svytmle()] estimates covariate-standardized contrasts from complex survey
+#' data. Its primary estimator holds out whole first-stage sampling units,
+#' pools their predictions for targeting, and uses stratified ultimate-cluster
+#' linearization without a first-stage finite-population correction. A causal
+#' interpretation requires additional identification assumptions.
+#' See `vignette("theory-to-software", package = "svytmle")` for worked
+#' examples of the paired and multi-PSU designs and `citation("svytmle")`
+#' for the software citation.
 #'
 #' Not to be confused with the `survtmle` package (TMLE for *survival*
 #' outcomes) or the `tmle` package (iid-data TMLE, used internally here for

@@ -69,6 +69,12 @@ association among adults with both measurements who were not known to be
 pregnant. Obesity means measured BMI ≥30 kg/m². The released sleep
 variable gives the main weekday sleep period derived from reported sleep
 and wake times.</p>
+<p>The full analysis scripts, saved results and appendix calculations
+are in the paper’s <a href="https://github.com/ehsanx/svyDR-code/releases/tag/v1.0.0" class="external-link">v1.0.0
+reproduction release</a>.</p>
+<p>To see why the variance uses pairs, and how to read the paired scope
+check on a fit you can run without downloading NHANES data, see <a href="theory-to-software.html">Which theory applies to my survey
+fit?</a>.</p>
 <div class="section level3">
 <h3 id="get-the-public-data">Get the public data<a class="anchor" aria-label="anchor" href="#get-the-public-data"></a>
 </h3>
@@ -122,10 +128,10 @@ tables</a></p>
 examination weight. The fitted models adjust for age, sex, six-category
 race and ethnicity, education, survey cycle, smoking, marital status,
 recreational physical activity, and income-to-poverty ratio with a
-missing-income indicator. The prespecified missing-value rule assigns
-the four infrequently missing categorical variables to the categories
-shown below. The exposure and outcome placeholders outside the domain
-allow the full design to be retained for variance estimation.</p>
+missing-income indicator. A deterministic rule fills missing values in
+four categorical variables with the categories shown below. The exposure
+and outcome placeholders outside the domain allow the full design to be
+retained for variance estimation.</p>
 <div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">d</span><span class="op">$</span><span class="va">eligible</span> <span class="op">&lt;-</span> <span class="va">d</span><span class="op">$</span><span class="va">RIDAGEYR</span> <span class="op">&gt;=</span> <span class="fl">20</span> <span class="op">&amp;</span> <span class="op">!</span><span class="op">(</span><span class="va">d</span><span class="op">$</span><span class="va">RIDEXPRG</span> <span class="op"><a href="https://rdrr.io/r/base/match.html" class="external-link">%in%</a></span> <span class="fl">1</span><span class="op">)</span></span>
 <span><span class="va">d</span><span class="op">$</span><span class="va">analysed</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/with.html" class="external-link">with</a></span><span class="op">(</span><span class="va">d</span>, <span class="va">eligible</span> <span class="op">&amp;</span> <span class="op">!</span><span class="fu"><a href="https://rdrr.io/r/base/NA.html" class="external-link">is.na</a></span><span class="op">(</span><span class="va">SLD012</span><span class="op">)</span> <span class="op">&amp;</span> <span class="op">!</span><span class="fu"><a href="https://rdrr.io/r/base/NA.html" class="external-link">is.na</a></span><span class="op">(</span><span class="va">BMXBMI</span><span class="op">)</span><span class="op">)</span></span>
@@ -179,17 +185,18 @@ and the targeting step pools the held-out predictions.</p>
 <span><span class="va">primary</span><span class="op">$</span><span class="va">results</span><span class="op">[</span><span class="va">primary</span><span class="op">$</span><span class="va">results</span><span class="op">$</span><span class="va">method</span> <span class="op">==</span> <span class="st">"Fully-Aware-CF"</span>, <span class="op">]</span></span></code></pre></div>
 <p>The variance uses the full survey design. The nominal 95% interval
 uses a <em>t</em> reference with 30 degrees of freedom as a small-sample
-approximation. Its interpretation conditions on domain population counts
-and prespecified pairs of independent blocks, assumes adequate
-convergence of the nuisance fits, and requires negligible effects of
-masking and final weight adjustments at the inference scale. The public
-identifiers cannot establish those conditions.</p>
+approximation. Its interpretation conditions on true-block population
+domain counts. It assumes independent blocks paired independently of
+population generation and sampling, adequate convergence of the nuisance
+fits, and negligible effects of masking and final weight adjustments at
+the inference scale. The public identifiers cannot establish those
+conditions.</p>
 </div>
 <div class="section level3">
-<h3 id="compare-the-learner-libraries">Compare the learner libraries<a class="anchor" aria-label="anchor" href="#compare-the-learner-libraries"></a>
+<h3 id="random-forest-sensitivity">Random forest sensitivity<a class="anchor" aria-label="anchor" href="#random-forest-sensitivity"></a>
 </h3>
-<p>The post hoc sensitivity adds a 500-tree probability forest to both
-nuisance regressions on the same folds. The estimated difference was
+<p>The comparison adds a 500-tree probability forest to both nuisance
+regressions on the same folds. The estimated difference was
 <strong>+2.56 points</strong> (SE 1.70, nominal 95% interval −0.91 to
 +6.02). The conditional below lets both versions fit the sensitivity.
 Version 0.1.4 additionally returns the weights of the original ensembles

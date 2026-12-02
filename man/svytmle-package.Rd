@@ -5,14 +5,14 @@
 \alias{svytmle-package}
 \title{svytmle: survey-weighted cross-fitted TMLE with design-based variance}
 \description{
-Cross-fitted, survey-weighted targeted maximum likelihood estimation of
-the population average treatment effect from complex survey data, with
-folds of whole first-stage sampling units (PSUs) within strata and the
-stratified ultimate-cluster linearization variance (no first-stage
-finite-population correction). See \code{\link[=svytmle]{svytmle()}} for the estimator, its
-implementation choices and the settings covered by available theory,
-\code{vignette(package = "svytmle")} for the NHANES and simulation tutorials,
-and \code{citation("svytmle")} for references.
+\code{\link[=svytmle]{svytmle()}} estimates covariate-standardized contrasts from complex survey
+data. Its primary estimator holds out whole first-stage sampling units,
+pools their predictions for targeting, and uses stratified ultimate-cluster
+linearization without a first-stage finite-population correction. A causal
+interpretation requires additional identification assumptions.
+See \code{vignette("theory-to-software", package = "svytmle")} for worked
+examples of the paired and multi-PSU designs and \code{citation("svytmle")}
+for the software citation.
 }
 \details{
 Not to be confused with the \code{survtmle} package (TMLE for \emph{survival}

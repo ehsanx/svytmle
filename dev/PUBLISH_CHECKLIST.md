@@ -1,6 +1,6 @@
 # Checking a package release
 
-Build with `R CMD build --user=builder .`. On Windows the tar member headers can still record the login name. Create an empty output folder and run `python dev/normalize-tar-owner.py svytmle_0.1.4.tar.gz release/svytmle_0.1.4.tar.gz` (using `release` as that folder). Run `R CMD check --as-cran` on the archive in the output folder. Install the archive in its own R library before building the site with `pkgdown::build_site(install = FALSE)`. The build renders all seven vignettes. The NHANES downloads and model fits run separately from the website build.
+Build with `R CMD build --user=builder .`. On Windows the tar member headers can still record the login name. Create an empty output folder and run `python dev/normalize-tar-owner.py svytmle_0.1.4.tar.gz release/svytmle_0.1.4.tar.gz` (using `release` as that folder). Run `R CMD check --as-cran` on the archive in the output folder. Install the archive in its own R library before building the site with `pkgdown::build_site(install = FALSE)`. The build renders all vignettes. The NHANES downloads and model fits run separately from the website build.
 
 ## Numerical checks
 

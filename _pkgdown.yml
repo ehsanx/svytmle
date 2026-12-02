@@ -15,6 +15,8 @@ navbar:
     right: [search, github]
 
 articles:
+  - title: "Theory and software"
+    contents: [theory-to-software]
   - title: "Current manuscript"
     contents: [nhanes-paired-sleep]
   - title: "Package workflows"
@@ -25,7 +27,7 @@ articles:
 reference:
   - title: "Estimators"
     desc: >
-      Survey-weighted cross-fitted causal estimators with design-based variance.
+      Survey-weighted cross-fitted estimators of standardized contrasts.
     contents:
       - svytmle
       - svytmle_mi
@@ -52,7 +54,7 @@ reference:
       - deff
       - svytmle_broom
   - title: "Simulation data-generating process"
-    desc: "The arXiv preprint's stratified two-stage DGP with known truth."
+    desc: "Stratified two-stage simulation with a known contrast."
     contents:
       - make_population
       - draw_sample
