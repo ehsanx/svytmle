@@ -7,7 +7,7 @@ vignette: >
   %\VignetteEncoding{UTF-8}
 ---
 
-Six cycles (2007–2018) contributed 30,983 adults. The exposure contrast compared under seven hours with seven to nine hours. The paired-stratum paper uses 2015–2018 and includes longer sleepers in its reference group.
+Six cycles (2007–2018) contributed 30,983 adults. The exposure contrast compared under seven hours with seven to nine hours. The paired-stratum paper uses 2015–2018 and includes longer sleepers in its reference group. The earlier analysis had no pregnancy exclusion, adjusted for PHQ-9 and four-level race, used one covariate imputation, and pooled cycles with one sixth of the two-year weight. Its nuisance fits used five requested PSU-within-stratum folds, unweighted training and a library including `SL.earth`.
 
 ### Archived single-imputation estimates
 
@@ -20,6 +20,6 @@ knitr::kable(tab[tab$example == "E1", c("method", "b", "se", "lcl", "ucl", "df")
              digits = 4, row.names = FALSE)
 ```
 
-The July driver completed covariates with one imputation and seed 20260607, then fitted all arms with seed 20261607. The local example pipeline had previously used a cached completion and fitting seed 20260607. The [archived July table](https://github.com/ehsanx/Survey-TMLE-codes/blob/1c585da/results/local_preview_summary.csv) and [R06 driver](https://github.com/ehsanx/Survey-TMLE-codes/blob/1c585da/nhanes/sensitivity/R06_mi/run.R) document the published run. The older study also provides [preparation and analysis code](https://github.com/ehsanx/Survey-TMLE-codes).
+The July driver completed covariates with one imputation and seed 20260607, then fitted all arms with seed 20261607. The local example pipeline had previously used a cached completion and fitting seed 20260607. The [archived July table](https://raw.githubusercontent.com/ehsanx/Survey-TMLE-codes/1c585da8167e133efeee2e07ac0c472c32b142d2/results/local_preview_summary.csv) and [R06 driver](https://raw.githubusercontent.com/ehsanx/Survey-TMLE-codes/1c585da8167e133efeee2e07ac0c472c32b142d2/nhanes/sensitivity/R06_mi/run.R) document the published run. The older study also provides [preparation and analysis code](https://github.com/ehsanx/Survey-TMLE-codes).
 
 For the current package workflow, see the [2015–2018 paired-stratum analysis](nhanes-paired-sleep.html).

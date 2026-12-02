@@ -21,7 +21,7 @@ Description: Estimates the population average treatment effect (ATE) from
     estimators. These procedures accept more designs and options than
     current theory covers; the svytmle() help page states which settings
     have established results. The software accompanies Karim (2026)
-    <arXiv:2606.30918>; see 'citation("svytmle")'.
+    <doi:10.48550/arXiv.2606.30918>; see 'citation("svytmle")'.
 License: GPL (>= 3)
 URL: https://github.com/ehsanx/svytmle, https://ehsanx.github.io/svytmle/
 BugReports: https://github.com/ehsanx/svytmle/issues
@@ -40,6 +40,8 @@ Suggests:
     earth,
     glmnet,
     gam,
+    foreign,
+    ranger,
     testthat (>= 3.0.0),
     knitr,
     rmarkdown

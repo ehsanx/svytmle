@@ -1,5 +1,11 @@
 url: https://ehsanx.github.io/svytmle/
 
+repo:
+  url:
+    home: https://github.com/ehsanx/svytmle/
+    issue: https://github.com/ehsanx/svytmle/issues/
+    user: https://github.com/
+
 template:
   bootstrap: 5
 

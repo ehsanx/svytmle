@@ -7,30 +7,120 @@ vignette: >
   %\VignetteEncoding{UTF-8}
 ---
 
-Among 10,393 US adults with both measurements, the standardized obesity prevalence difference for a weekday sleep period under seven hours versus at least seven hours was **+2.80 percentage points** (SE 1.66, nominal 95% *t* interval −0.60 to +6.20). The exposure is the main weekday sleep period derived from reported sleep and wake times. The analysis includes adults aged 20 or older who were examined and were not known to be pregnant. It estimates an adjusted association in this measured domain.
+Among 10,393 examined adults aged 20 or older with measured BMI and reported weekday sleep, the adjusted obesity prevalence was **2.80 percentage points higher** for those sleeping under seven hours than for those sleeping at least seven hours (SE 1.66, nominal 95% *t* interval −0.60 to +6.20). The target is a standardized association among adults with both measurements who were not known to be pregnant. Obesity means measured BMI ≥30 kg/m². The released sleep variable gives the main weekday sleep period derived from reported sleep and wake times.
+
+### Get the public data
+
+Run the chunks in order in an R session with `svytmle`, `survey`, `foreign`, `gam` and `glmnet` installed. The forest comparison also uses `ranger` (0.18.0 in the paper). The example downloads five public NCHS tables per cycle. The depression questionnaire was used only in a separate sensitivity analysis. [2015–2016 tables](https://wwwn.cdc.gov/nchs/nhanes/continuousnhanes/default.aspx?BeginYear=2015) · [2017–2018 tables](https://wwwn.cdc.gov/nchs/nhanes/continuousnhanes/default.aspx?BeginYear=2017)
+
+```{r public-files, eval=FALSE}
+library(svytmle)
+cache <- "nhanes-xpt"
+dir.create(cache, showWarnings = FALSE)
+
+fields <- list(
+  DEMO = c("RIDSTATR", "SDDSRVYR", "SDMVSTRA", "SDMVPSU", "WTMEC2YR",
+           "RIDAGEYR", "RIAGENDR", "RIDRETH3", "DMDEDUC2", "INDFMPIR",
+           "DMDMARTL", "RIDEXPRG"),
+  SLQ = "SLD012", BMX = "BMXBMI", SMQ = c("SMQ020", "SMQ040"),
+  PAQ = c("PAQ650", "PAQ665")
+)
+read_cycle <- function(year, suffix) {
+  pieces <- lapply(names(fields), function(table) {
+    file <- paste0(table, "_", suffix, ".xpt")
+    path <- file.path(cache, file)
+    if (!file.exists(path)) {
+      url <- sprintf("https://wwwn.cdc.gov/Nchs/Data/Nhanes/Public/%d/DataFiles/%s",
+                     year, file)
+      tmp <- tempfile(tmpdir = cache)
+      on.exit(unlink(tmp), add = TRUE)
+      utils::download.file(url, tmp, mode = "wb", quiet = TRUE)
+      data <- foreign::read.xport(tmp)
+      stopifnot(file.rename(tmp, path))
+    } else {
+      data <- foreign::read.xport(path)
+    }
+    stopifnot(!anyNA(data$SEQN), !anyDuplicated(data$SEQN))
+    data[c("SEQN", fields[[table]])]
+  })
+  Reduce(function(x, y) merge(x, y, by = "SEQN", all.x = TRUE), pieces)
+}
+d <- rbind(read_cycle(2015, "I"), read_cycle(2017, "J"))
+d <- subset(d, RIDSTATR == 2 & WTMEC2YR > 0)
+```
+
+### Define the measured domain and adjustment variables
+
+The survey design includes everyone examined with a positive examination weight. The fitted models adjust for age, sex, six-category race and ethnicity, education, survey cycle, smoking, marital status, recreational physical activity, and income-to-poverty ratio with a missing-income indicator. The prespecified missing-value rule assigns the four infrequently missing categorical variables to the categories shown below. The exposure and outcome placeholders outside the domain allow the full design to be retained for variance estimation.
+
+```{r survey-design, eval=FALSE}
+d$eligible <- d$RIDAGEYR >= 20 & !(d$RIDEXPRG %in% 1)
+d$analysed <- with(d, eligible & !is.na(SLD012) & !is.na(BMXBMI))
+d$A <- as.integer(!is.na(d$SLD012) & d$SLD012 < 7)
+d$Y <- as.integer(!is.na(d$BMXBMI) & d$BMXBMI >= 30)
+d$w <- d$WTMEC2YR / 2
+d$age <- d$RIDAGEYR
+d$sex <- factor(d$RIAGENDR, 1:2, c("Male", "Female"))
+d$race6 <- factor(d$RIDRETH3, c(3, 4, 1, 2, 6, 7),
+                  c("NHWhite", "NHBlack", "MexAm", "OtherHisp", "NHAsian", "Other"))
+d$race6[!d$analysed & is.na(d$race6)] <- "Other"
+d$educ <- factor(d$DMDEDUC2, 1:5, c("LtHS", "LtHS", "HS", "SomeCollPlus", "SomeCollPlus"))
+d$cycle <- factor(d$SDDSRVYR)
+smoking <- rep(NA_character_, nrow(d))
+smoking[d$SMQ020 %in% 2] <- "Never"
+smoking[d$SMQ020 %in% 1 & d$SMQ040 %in% 3] <- "Former"
+smoking[d$SMQ020 %in% 1 & d$SMQ040 %in% c(1, 2)] <- "Current"
+d$smk <- factor(smoking, c("Never", "Former", "Current"))
+d$married <- factor(d$DMDMARTL, 1:6,
+                    c("MarriedPartner", "Not", "Not", "Not", "Not", "MarriedPartner"))
+d$married <- relevel(d$married, "Not")
+yes_no <- function(x) match(x, c(2, 1)) - 1L
+d$pa <- factor(yes_no(d$PAQ650) == 1 | yes_no(d$PAQ665) == 1,
+               c(FALSE, TRUE), c("No", "Yes"))
+fill <- c(educ = "SomeCollPlus", smk = "Never", married = "MarriedPartner", pa = "No")
+for (nm in names(fill)) d[[nm]][is.na(d[[nm]])] <- fill[[nm]]
+d$pir_nr <- as.numeric(is.na(d$INDFMPIR))
+d$pir <- ifelse(is.na(d$INDFMPIR), 0, d$INDFMPIR)
+covariates <- c("age", "sex", "race6", "educ", "cycle", "smk", "married", "pa", "pir", "pir_nr")
+stopifnot(nrow(d) == 18248L, sum(d$eligible) == 10614L, sum(d$analysed) == 10393L,
+          !anyNA(d[d$analysed, covariates]))
+des <- survey::svydesign(ids = ~SDMVPSU, strata = ~SDMVSTRA, weights = ~w,
+                         nest = TRUE, data = d)
+```
 
 ### Fit the contrast
 
-The [manuscript reproduction guide](https://github.com/ehsanx/svytmle3/blob/c51c76f/manuscript/README.md) gives the twelve public input tables and commands for the complete analysis. Its [application driver](https://github.com/ehsanx/svytmle3/blob/c51c76f/application/analysis_2015_2018.R) constructs the full examination design `des`, the domain indicator `d$analysed`, and adjustment variables `COVX`. The design uses `WTMEC2YR / 2` across the two cycles and nests the two released units within each of 30 variance strata. Using the objects prepared by the driver, the following call also requests the learner weights available in version 0.1.4.
+The primary call runs on the paper's [pinned package version 0.1.3.9000](https://github.com/ehsanx/svytmle/tree/859d5b2) and on 0.1.4. One released unit from each of the 30 pairs enters each fold. Nuisance fits use training survey weights, and the targeting step pools the held-out predictions.
 
-```{r, eval=FALSE}
-library(svytmle)
-set.seed(20261123L)
-fit <- svytmle(
-  des, "Y", "A", COVX, subset = d$analysed,
-  learners = c("SL.glm", "SL.gam", "SL.glmnet"), arms = "cf",
-  nuisance_weights = "survey", fold_rule = "psu_within_strata",
-  cf_folds = 2L, strict_folds = TRUE, g_bound = 0.05,
-  aipw = TRUE, return_oof = TRUE, return_learner_weights = TRUE
-)
-print(fit, estimand_label = "standardized obesity prevalence difference")
-fit$learner_weights
+```{r primary, eval=FALSE}
+learners <- c("SL.glm", "SL.gam", "SL.glmnet")
+fit_sleep <- function(library_names, ...) {
+  set.seed(20261123L)
+  svytmle(des, "Y", "A", covariates, subset = d$analysed, learners = library_names,
+          arms = "cf", nuisance_weights = "survey", fold_rule = "psu_within_strata",
+          cf_folds = 2L, strict_folds = TRUE, g_bound = 0.05, aipw = TRUE, ...)
+}
+primary <- fit_sleep(learners)
+primary$results[primary$results$method == "Fully-Aware-CF", ]
 ```
 
-The outer split puts one released unit of every pair in each fold. Nuisance fitting uses training survey weights. Targeting pools the held-out predictions. The variance uses the full survey design, including the pairs used to define the domain variance. The adjusted interval conditions on the population counts of measured adults in the true blocks. Its interpretation assumes that masking and final weight adjustments have negligible effects at the inference scale. The public identifiers cannot verify those assumptions.
+The variance uses the full survey design. The nominal 95% interval uses a *t* reference with 30 degrees of freedom as a small-sample approximation. Its interpretation conditions on domain population counts and prespecified pairs of independent blocks, assumes adequate convergence of the nuisance fits, and requires negligible effects of masking and final weight adjustments at the inference scale. The public identifiers cannot establish those conditions.
 
-### Sensitivity to the learner library
+### Compare the learner libraries
 
-Adding a 500-tree probability forest (`SL.ranger`) to both nuisance libraries on the saved folds gave **+2.56 points** (SE 1.70, nominal 95% interval −0.91 to +6.02). The forest ensemble weights in folds 1 and 2 were 0.419 and 0.181 for the outcome, and 0.162 and 0.028 for the propensity. To repeat the comparison, retain the same arguments and seed, add `"SL.ranger"` to `learners`, and pass `folds = fit$folds`. This post hoc sensitivity and the ten prespecified analyses are described in the [supplement](https://github.com/ehsanx/svytmle3/blob/c51c76f/output/pdf/supplement.pdf).
+The post hoc sensitivity adds a 500-tree probability forest to both nuisance regressions on the same folds. The estimated difference was **+2.56 points** (SE 1.70, nominal 95% interval −0.91 to +6.02). The conditional below lets both versions fit the sensitivity. Version 0.1.4 additionally returns the weights of the original ensembles and accepts a custom print label.
 
-The paper used the [archived build 0.1.3.9000, commit 859d5b2](https://github.com/ehsanx/svytmle3/tree/c51c76f/manuscript/reproduction/pkg). The original [six-cycle sleep example](nhanes-E1-sleep-obesity.html) used a different population, comparison group and adjustment set.
+```{r forest, eval=FALSE}
+with_reporting <- utils::packageVersion("svytmle") >= "0.1.4"
+forest_library <- c(learners, "SL.ranger")
+if (with_reporting) {
+  forest <- fit_sleep(forest_library, folds = primary$folds, return_learner_weights = TRUE)
+  print(primary, estimand_label = "standardized obesity prevalence difference")
+  subset(forest$learner_weights, learner == "SL.ranger_All")
+} else {
+  forest <- fit_sleep(forest_library, folds = primary$folds)
+}
+forest$results[forest$results$method == "Fully-Aware-CF", ]
+```
+
+In folds 1 and 2 the forest weights were 0.419 and 0.181 for the outcome, and 0.162 and 0.028 for the propensity. The [earlier six-cycle sleep example](nhanes-E1-sleep-obesity.html) used a different population, comparison group and adjustment set.

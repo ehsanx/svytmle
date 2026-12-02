@@ -54,7 +54,7 @@
       <h1>Short sleep and obesity in the earlier NHANES study</h1>
             
       
-      <small class="dont-index">Source: <a href="https://github.com/ehsanx/svytmle/blob/HEAD/vignettes/nhanes-E1-sleep-obesity.Rmd" class="external-link"><code>vignettes/nhanes-E1-sleep-obesity.Rmd</code></a></small>
+
       <div class="d-none name"><code>nhanes-E1-sleep-obesity.Rmd</code></div>
     </div>
 
@@ -63,7 +63,11 @@
 <p>Six cycles (2007–2018) contributed 30,983 adults. The exposure
 contrast compared under seven hours with seven to nine hours. The
 paired-stratum paper uses 2015–2018 and includes longer sleepers in its
-reference group.</p>
+reference group. The earlier analysis had no pregnancy exclusion,
+adjusted for PHQ-9 and four-level race, used one covariate imputation,
+and pooled cycles with one sixth of the two-year weight. Its nuisance
+fits used five requested PSU-within-stratum folds, unweighted training
+and a library including <code>SL.earth</code>.</p>
 <div class="section level3">
 <h3 id="archived-single-imputation-estimates">Archived single-imputation estimates<a class="anchor" aria-label="anchor" href="#archived-single-imputation-estimates"></a>
 </h3>
@@ -133,8 +137,8 @@ scale.</p>
 <p>The July driver completed covariates with one imputation and seed
 20260607, then fitted all arms with seed 20261607. The local example
 pipeline had previously used a cached completion and fitting seed
-20260607. The <a href="https://github.com/ehsanx/Survey-TMLE-codes/blob/1c585da/results/local_preview_summary.csv" class="external-link">archived
-July table</a> and <a href="https://github.com/ehsanx/Survey-TMLE-codes/blob/1c585da/nhanes/sensitivity/R06_mi/run.R" class="external-link">R06
+20260607. The <a href="https://raw.githubusercontent.com/ehsanx/Survey-TMLE-codes/1c585da8167e133efeee2e07ac0c472c32b142d2/results/local_preview_summary.csv" class="external-link">archived
+July table</a> and <a href="https://raw.githubusercontent.com/ehsanx/Survey-TMLE-codes/1c585da8167e133efeee2e07ac0c472c32b142d2/nhanes/sensitivity/R06_mi/run.R" class="external-link">R06
 driver</a> document the published run. The older study also provides <a href="https://github.com/ehsanx/Survey-TMLE-codes" class="external-link">preparation and
 analysis code</a>.</p>
 <p>For the current package workflow, see the <a href="nhanes-paired-sleep.html">2015–2018 paired-stratum

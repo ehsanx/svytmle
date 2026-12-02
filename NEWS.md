@@ -1,13 +1,13 @@
 # svytmle 0.1.4
 
 * Cross-fitted TMLE can return the original SuperLearner coefficients for each outer fold and nuisance regression. Use `return_learner_weights = TRUE`. The new `estimand_label` argument to `print()` can label an adjusted association.
-* A supplied full-design split can verify the fold rule even when a PSU contains no sampled domain members. The variance retains the zero contribution. The help distinguishes sampled counts, population counts and design degrees of freedom.
-* The new 2015–2018 NHANES vignette reproduces the manuscript configuration. Its archived analysis stays pinned to `859d5b2`. Existing fold rules, defaults, comparison arms and estimands remain available.
+* An empty sampled PSU contributes zero to the paired variance. The wording in `scope$why_not` changed. With a valid full-design fold table, `scope$covered` can now be `TRUE`. Save that table separately. The returned folds describe analysed PSUs, and the interval can have fewer degrees of freedom than there are pairs.
+* The new 2015–2018 NHANES vignette reproduces the manuscript configuration. Its archived analysis stays pinned to `859d5b2`. The legacy regression checks reproduce estimates, diagnostics, folds and random-number states with the recorded dependency versions.
 * The earlier e-cigarette example's July ARC table uses estimator seed 20261607. Using it with the corrected engine reproduces all five rows; seed 20260607 reproduces the older local configuration. Simulation reference fixtures now use the corrected independent engine. The equivalence notes document both checks.
 
 # svytmle 0.1.3.9000 (development, branch `contract-alignment`; not a release)
 
-Alignment with a draft theory for designs that draw one PSU per stratum (the
+Alignment with a manuscript in preparation for designs that draw one PSU per stratum (the
 public NHANES files, with two pseudo-PSUs in every variance stratum). Every
 addition is an explicit option whose default is the behaviour of 0.1.3.
 
@@ -72,7 +72,7 @@ addition is an explicit option whose default is the behaviour of 0.1.3.
   the training weights are the survey weights divided by their mean over the
   training rows. Nothing is done for the strata that are held out, and the
   warning about a stratum absent from a training fold is not given for them.
-* **What the draft theory covers** is stated in `?svytmle`, and the `scope`
+* **Scope of the paired-stratum result** is stated in `?svytmle`, and the `scope`
   element of a fit says whether a call was of that kind. Keeping an option
   keeps a capability of the software; it does not extend the theory to it.
 * **Intentional differences from 0.1.3, complete list.**
@@ -108,10 +108,7 @@ addition is an explicit option whose default is the behaviour of 0.1.3.
   0.0351, 0.0351, 0.0730 and 0.0423, and so does
   `inst/extdata/nhanes_five_arm_preview.csv`, which the NHANES vignettes
   quote. That the two builds agree is one more check that existing calls are
-  unchanged. Why neither reproduces the locked table was not established:
-  with `cvQinit = FALSE` removed, 0.1.3 gives 0.0308, 0.0691 and 0.0377, so
-  the change of 0.1.1 is not the whole explanation. Nothing was changed on
-  this account; it is recorded for whoever next revises the vignettes.
+  unchanged. The 0.1.4 investigation traced this difference to the fitting seed used for the July table.
 * The pkgdown site under `docs/` has not been rebuilt.
 
 # svytmle 0.1.3
@@ -219,7 +216,7 @@ addition is an explicit option whose default is the behaviour of 0.1.3.
 
 Applied-coverage additions (target B + user-facing C-subset; the primary
 `arms = "cf"` path stays bit-for-bit identical — verified by the equivalence
-tests at tolerance 1e-12). See `packaging/svyplan.md` in the analysis repo.
+tests at tolerance 1e-12).
 
 * **`svytmle_mi()`** — multiple-imputation pooling of the primary estimator by
   Rubin's rules with the **Barnard-Rubin (1999) small-sample df** anchored on the
@@ -267,7 +264,6 @@ tests at tolerance 1e-12). See `packaging/svyplan.md` in the analysis repo.
   (propensity positivity / mass-at-floor diagnostic).
 * `man/` regenerated (incl. `delta_rr_or.Rd`); `DESCRIPTION` `URL`/`BugReports`
   point at the package repo; `generics` added to Imports. `R CMD check` 0/0/0.
-  _Remaining for CRAN: a real maintainer email._
 
 # svytmle 0.1.0
 
@@ -294,6 +290,4 @@ tests at tolerance 1e-12). See `packaging/svyplan.md` in the analysis repo.
   **odds ratio** (binary) or the **ratio of means** (continuous). `run_estimators()`
   gains a `family` argument (`"binomial"` default, `"gaussian"` for a bounded
   continuous outcome via the [0,1] device), threaded through every arm. Theory:
-  the RR/OR + bounded-continuous corollary (paper Web Appendix A). _P5 TODO before
-  CRAN: regenerate `man/` via `devtools::document()`, add `tidy()`/`broom`,
-  `confint(level=)`, and the S3 wiring of `delta_rr_or()` into the `svytmle` object._
+  the RR/OR + bounded-continuous corollary (paper Web Appendix A).

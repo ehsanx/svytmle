@@ -2,7 +2,7 @@
 # design-utils.R — extract the raw design variables from a survey::svydesign
 #
 # The reference pipeline fed the RAW strata / PSU-id / weight columns to the
-# engine (survey-tmle2/Nhanes/R/03_run_estimators.R). survey::svydesign
+# engine (Survey-TMLE-codes/nhanes/03_run_estimators.R). survey::svydesign
 # transforms its inputs internally (under nest = TRUE the PSU ids are
 # relabelled to stratum.psu factors, and weights(design) = 1/(1/w) carries an
 # ulp-level double-inversion error), so to reproduce the primary estimator

@@ -1,6 +1,6 @@
 # Reproducibility environments
 
-The current manuscript was run with the archived 0.1.3.9000 build. The [manuscript repository](https://github.com/ehsanx/svytmle3/tree/c51c76f) includes that source, the original environment and the complete analysis reports.
+The paired-stratum manuscript used version 0.1.3.9000 at [package commit `859d5b2`](https://github.com/ehsanx/svytmle/tree/859d5b2). The `nhanes-paired-sleep` vignette runs the primary and forest analyses from public NCHS tables.
 
 Version 0.1.4 checks the corrected reference engine on identical local inputs and seeds. The older NHANES tables came from the July ARC single-imputation run. In the e-cigarette example, the reconstructed domain covariates match the cached local frame. Replaying estimator seed 20261607 recovers all five ARC rows at four decimal places. The local example previously used seed 20260607. The cross-fitted estimate moved from +2.58 to +4.23 percentage points when only the fitting seed changed. The installed package includes the full comparison and commands in `system.file("equivalence", "README.md", package = "svytmle")`.
 
@@ -17,6 +17,7 @@ Version 0.1.4 checks the corrected reference engine on identical local inputs an
 | earth | 5.3.4 |
 | glmnet | 4.1.10 |
 | gam | 1.22.6 |
+| ranger | 0.18.0 |
 
 ## Cluster environment (as run — the preprint's simulation study + NHANES MI/sensitivity runs)
 
@@ -33,6 +34,4 @@ Version 0.1.4 checks the corrected reference engine on identical local inputs an
 | glmnet | 5.0 |
 | ranger | 0.18.0 |
 
-(The cluster matrix is recorded in the preprint code repository's
-`SESSIONINFO.md` — <https://github.com/ehsanx/Survey-TMLE-codes> — and in
-the per-run manifests of the private reproducibility archive.)
+The earlier study publishes its analysis code and software versions. [Reproducibility repository](https://github.com/ehsanx/Survey-TMLE-codes)

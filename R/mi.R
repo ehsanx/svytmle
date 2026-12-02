@@ -5,7 +5,7 @@
 # designs and pools the per-arm point estimates + design-based SEs by Rubin's
 # rules with the Barnard-Rubin (1999) small-sample df correction on the survey
 # design df. This is the headline NHANES Table-2 path. The pooling logic is a
-# byte-faithful port of survey-tmle2/Nhanes/arc_runs/R06_mi/mi_helpers.R
+# byte-faithful port of Survey-TMLE-codes/nhanes/sensitivity/R06_mi/mi_helpers.R
 # (rubin_pool); it matches mice::pool(). No dependency on mice: imputation is
 # the user's job (build the M designs from mice::complete(mids, "all")).
 # =====================================================================

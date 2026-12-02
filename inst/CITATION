@@ -20,6 +20,7 @@ bibentry(
   author  = person(c("M.", "Ehsan"), "Karim"),
   year    = "2026",
   howpublished = "arXiv preprint arXiv:2606.30918",
+  doi = "10.48550/arXiv.2606.30918",
   url     = "https://arxiv.org/abs/2606.30918",
   textVersion = paste(
     "Karim, M. E. (2026).",

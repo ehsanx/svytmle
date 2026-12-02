@@ -99,7 +99,9 @@
     n_empty <- nrow(psu_all) - length(in_dom)
     if (n_empty > 0L) {
       notes <- c(notes, paste0(n_empty, " design PSU(s) have zero sampled domain members and contribute zero ",
-                               "to the paired variance. The theorem conditions on positive population domain counts."))
+                               "to the paired variance. The theorem conditions on positive population domain counts. ",
+                               "Design degrees of freedom use PSUs with analysed rows and may fall below the number of pairs. ",
+                               "Retain the original full-design fold table to verify future fits."))
       if (inherits(supplied_folds, "svytmle")) supplied_folds <- supplied_folds$folds
       key <- paste(psu_all$s, psu_all$c, sep = "\r")
       ix <- match(key, paste(supplied_folds$stratum, supplied_folds$psu, sep = "\r"))

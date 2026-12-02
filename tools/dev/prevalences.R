@@ -1,5 +1,5 @@
 for (id in c("E1", "E2", "E3", "E4")) {
-  o <- readRDS(file.path("../survey-tmle2/Nhanes/analytic",
+  o <- readRDS(file.path(Sys.getenv("SVYTMLE_ANALYTIC", "../Survey-TMLE-codes/nhanes/analytic"),
                          paste0(id, "_imputed.rds")))
   s <- which(o$inpop); w <- o$WTMEC_POOLED[s]
   cat(id,

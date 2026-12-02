@@ -1,9 +1,7 @@
 # =====================================================================
 # dgp.R  —  canonical data-generating process for the survey-TMLE sims
 #
-# PROVENANCE: byte-faithful port of survey-tmle2/codes/dgp.R (the locked
-# simulation DGP of the paper; identical to the public
-# Survey-TMLE-codes/R/dgp.R). Modifications, marked [PKG-EDIT]: roxygen
+# PROVENANCE: port of the public Survey-TMLE-codes/R/dgp.R. Modifications, marked [PKG-EDIT]: roxygen
 # documentation added; no functional change.
 #
 # Two functions:

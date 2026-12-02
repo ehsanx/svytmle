@@ -1,4 +1,7 @@
 # old-engine (c49e08f) confirmation, E3
+
+Historical June 2026 comparison. The July single-imputation table uses a different fit seed. The current checks are described in [the equivalence notes](../../inst/equivalence/README.md).
+
 date: 2026-06-10 22:10:55 | R 4.5.1
 
 - Fully-Aware: max |delta| = 0.000e+00, df 30 vs 30 -> IDENTICAL

@@ -2,7 +2,7 @@
 # aipw.R — survey-weighted AIPW comparator (svyaipw)
 #
 # PROVENANCE: byte-faithful port of the reference AIPW benchmark
-#   (survey-tmle2/codes/arc_runs/R15_aipw_benchmark/aipw_helpers.R). The ONLY
+#   (Survey-TMLE-codes/simulation/enhancements/R15_aipw_benchmark/aipw_helpers.R). The ONLY
 #   changes are that the canonical building blocks (.sl, make_cf_folds, .se_des)
 #   are taken from this package's engine.R (NAMESPACE) instead of being sourced,
 #   and [PKG-EDIT] (2026-09-24) the opt-in `nuisance_weights = "survey"` mode for

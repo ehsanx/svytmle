@@ -1,4 +1,7 @@
 # svytmle equivalence report — gate (b): simulated draw
+
+Historical June 2026 comparison. The July single-imputation table uses a different fit seed. The current checks are described in [the equivalence notes](../../inst/equivalence/README.md).
+
 date: 2026-06-10 22:25:12 | R 4.5.1
 library: SL.glm+SL.earth+SL.glmnet | seed: 20260607 | scenario: standard/simple, sample_seed 42
 

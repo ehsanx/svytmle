@@ -28,6 +28,7 @@ test_that("a complete supplied assignment can verify empty sampled domain units"
   expect_identical(domain$scope$rule, "S")
   expect_true(domain$scope$covered)
   expect_match(paste(domain$scope$notes, collapse = " "), "positive population domain counts")
+  expect_match(paste(domain$scope$notes, collapse = " "), "degrees of freedom")
   expect_equal(domain$results$df, 29L)
 
   # A table read from another program may store whole-number fold IDs as doubles.

@@ -2,7 +2,7 @@
 # Provenance confirmation for the CV-row exception in equiv_nhanes.R:
 # the locked preview (2026-06-07) predates the reference engine's CV-arm
 # fix (commit 86c9f81, 2026-06-08: unweighted domain nuisances). This
-# script runs E3 with the PRE-fix engine text (survey-tmle2 commit
+# script runs E3 with the PRE-fix engine text (reference commit
 # c49e08f, 2026-06-07 — the engine generation that produced the preview)
 # through the same prep as the as-run driver, and compares ALL FIVE arms
 # to the locked RDS. Expected: every arm matches, INCLUDING the CV row
@@ -12,7 +12,8 @@
 # Usage:  git -C $SVYTMLE_REF show c49e08f:codes/estimators.R > <tmp>
 #         is done here via system2(git).
 # =====================================================================
-REF <- Sys.getenv("SVYTMLE_REF", "../survey-tmle2")
+REF <- Sys.getenv("SVYTMLE_REF")
+if (!nzchar(REF)) stop("Set SVYTMLE_REF to the historical June reference checkout.")
 PKG <- Sys.getenv("SVYTMLE_PKG", ".")
 dir.create(file.path(PKG, "dev", "equivalence"), recursive = TRUE, showWarnings = FALSE)
 SHA <- "c49e08f"

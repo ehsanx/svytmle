@@ -2,7 +2,7 @@
 # diagnostics.R — clustering design-effect (deff_clust) and ICC accessors
 #
 # Byte-faithful ports of the reference diagnostics
-# (survey-tmle2/codes/diagnostics.R::deff_clust and dgp.R::icc_anova): the
+# (Survey-TMLE-codes/R/diagnostics.R::deff_clust and dgp.R::icc_anova): the
 # clustering-only design effect on the influence function (the quantity that
 # drives coverage) and the one-way-ANOVA intra-cluster correlation.
 # =====================================================================

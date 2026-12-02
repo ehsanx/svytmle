@@ -3,7 +3,7 @@
 #
 # Translates a survey::svydesign + variable spec into the engine's data
 # contract EXACTLY as the as-run NHANES driver did
-# (survey-tmle2/Nhanes/R/03_run_estimators.R): recover the raw design
+# (Survey-TMLE-codes/nhanes/03_run_estimators.R): recover the raw design
 # columns, one-hot encode the domain covariates via model.matrix, attach
 # the encoded columns NA-padded to the full frame, then call
 # run_estimators() with nest = TRUE and the domain indicator. No random
@@ -318,13 +318,12 @@
 #' are implemented but are not covered by that result; this neither
 #' establishes nor rules out their validity.
 #'
-#' **Designs that draw one PSU per stratum (draft theory, unpublished).** The
+#' **Designs that draw one PSU per stratum (paired variance strata).** The
 #' result above needs every stratum in every training fold. Designs such as
 #' NHANES draw one PSU from each design stratum, and their public files release
 #' variance strata that hold two pseudo-PSUs each, so cross-fitting by PSU holds
-#' out whole design strata. A separate result for that case is in preparation.
-#' It has written proofs, which have been examined by model-based reviews only;
-#' no human specialist has reviewed it and it is not published. It treats the
+#' out whole design strata. A separate manuscript in preparation treats this case;
+#' its results await peer review. It covers the
 #' cross-fitted AIPW estimator, and the TMLE with one targeting step pooled over
 #' the folds, when whole *blocks* are held out and the variance is estimated
 #' from fixed *pairs* of blocks. A block is a design stratum from which one PSU
@@ -347,7 +346,8 @@
 #'   before one pooled targeting step, and no clipping after it;
 #' * the variance on the full design, also for a subpopulation selected with
 #'   `subset`. An empty sampled PSU contributes zero. To verify its fold, supply the
-#'   assignment for all design PSUs. The domain result conditions on positive *population*
+#'   original assignment for all design PSUs. Retain that table for future fits because
+#'   the returned fold table lists the analysed PSUs. The domain result conditions on positive *population*
 #'   counts in the true blocks. Those counts are unobserved. Design degrees of freedom
 #'   use PSUs with analysed rows, so an empty unit can reduce the reported degrees of freedom.
 #'

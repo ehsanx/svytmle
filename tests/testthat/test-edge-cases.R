@@ -1,4 +1,4 @@
-# regression tests for the adversarial-review findings (2026-06-10)
+# Regression tests for edge cases in survey designs and model fitting.
 
 test_that("whole-sample analysis works on nested (NHANES-style) PSU ids", {
   # PSU ids repeat across strata; subset = NULL must not crash (the engine's

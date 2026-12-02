@@ -54,7 +54,7 @@
       <h1>E-cigarette use and hypertension in the earlier NHANES study</h1>
             
       
-      <small class="dont-index">Source: <a href="https://github.com/ehsanx/svytmle/blob/HEAD/vignettes/nhanes-E3-ecig-hypertension.Rmd" class="external-link"><code>vignettes/nhanes-E3-ecig-hypertension.Rmd</code></a></small>
+
       <div class="d-none name"><code>nhanes-E3-ecig-hypertension.Rmd</code></div>
     </div>
 
@@ -133,11 +133,14 @@ scale.</p>
 <p>The July driver completed covariates with one imputation and seed
 20260607, then fitted all arms with seed 20261607. The local example
 pipeline had previously used a cached completion and fitting seed
-20260607. In a local reconstruction, every completed domain covariate
-matched the July input. Changing only the fitting seed moved the
-cross-fitted difference from +2.58 to +4.23 points and reproduced all
-five July rows at their printed precision. The <a href="https://github.com/ehsanx/Survey-TMLE-codes/blob/1c585da/results/local_preview_summary.csv" class="external-link">archived
-July table</a> and <a href="https://github.com/ehsanx/Survey-TMLE-codes/blob/1c585da/nhanes/sensitivity/R06_mi/run.R" class="external-link">R06
+20260607. The local reconstruction of the July imputation matched the
+cached frame on every completed domain covariate. The cluster archive
+contains the input and results but omits the completed frame. With the
+local data and engine fixed, seed 20260607 gave +2.58 points (95%
+interval −1.43 to +6.60), and seed 20261607 gave +4.23 (+0.18 to +8.27).
+The latter reproduces all five archived rows at their printed precision.
+The <a href="https://raw.githubusercontent.com/ehsanx/Survey-TMLE-codes/1c585da8167e133efeee2e07ac0c472c32b142d2/results/local_preview_summary.csv" class="external-link">archived
+July table</a> and <a href="https://raw.githubusercontent.com/ehsanx/Survey-TMLE-codes/1c585da8167e133efeee2e07ac0c472c32b142d2/nhanes/sensitivity/R06_mi/run.R" class="external-link">R06
 driver</a> document the published run. The older study also provides <a href="https://github.com/ehsanx/Survey-TMLE-codes" class="external-link">preparation and
 analysis code</a>.</p>
 <p>For the current package workflow, see the <a href="nhanes-paired-sleep.html">2015–2018 paired-stratum

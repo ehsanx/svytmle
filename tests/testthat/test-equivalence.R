@@ -1,10 +1,10 @@
 # equivalence with the reference implementation
-# (survey-tmle2/codes/estimators.R), via fixtures frozen by
+# (Survey-TMLE-codes/R/estimators.R), via fixtures frozen by
 # inst/equivalence/make_fixtures.R. ANY mismatch here is a MUST-FIX in the
 # package — never widen a tolerance (the reference numbers are the spec).
 #
 # The full bitwise gates live in inst/equivalence/ (equiv_sim.R needs the
-# survey-tmle2 repo; equiv_nhanes.R checks the local reference and July ARC archive).
+# reference checkout; equiv_nhanes.R checks the local reference and July ARC archive).
 
 ref_fixture <- function(name) {
   f <- testthat::test_path("fixtures", name)
@@ -55,11 +55,12 @@ test_that("package reproduces the reference (default 3-learner library)", {
 test_that("NHANES locked-preview equivalence (developer gate)", {
   skip_on_cran()
   nh <- Sys.getenv("SVYTMLE_NHANES_DIR")
-  skip_if(nh == "", "set SVYTMLE_NHANES_DIR=<survey-tmle2 path> (and ~25 min) for the E3 NHANES gate")
+  skip_if(nh == "", "set SVYTMLE_NHANES_DIR=<NHANES project root> (and ~25 min) for the E3 NHANES gate")
   skip_if_not_installed("earth"); skip_if_not_installed("glmnet")
   obs <- readRDS(file.path(nh, "Nhanes", "analytic", "E3_imputed.rds"))
-  locked <- utils::read.csv(file.path(nh, "Nhanes", "results",
-                                      "local_preview_summary.csv"))
+  paths <- file.path(nh, c("results", "Nhanes/results"), "local_preview_summary.csv")
+  stopifnot(any(file.exists(paths)))
+  locked <- utils::read.csv(paths[file.exists(paths)][1L])
   lk <- locked[locked$example == "E3", ]
   des <- survey::svydesign(ids = ~SDMVPSU, strata = ~SDMVSTRA,
                            weights = ~WTMEC_POOLED, data = obs, nest = TRUE)

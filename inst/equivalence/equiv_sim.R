@@ -1,19 +1,19 @@
 # =====================================================================
 # Equivalence gate (b): fixed-seed simulated draw —
 #   svytmle::svytmle(arms = "all")  ==  the reference
-#   survey-tmle2/codes/estimators.R::run_estimators()  (numerically).
+#   Survey-TMLE-codes/R/estimators.R::run_estimators()  (numerically).
 #
 # PASS criterion: IDENTICAL numbers (bitwise). Any mismatch is a MUST-FIX
 # in the package, never a tolerance to widen.
 #
 # Usage:  Rscript inst/equivalence/equiv_sim.R
-#   env SVYTMLE_REF = path to the survey-tmle2 working repo
+#   env SVYTMLE_REF = path to the public reference checkout
 #       SVYTMLE_PKG = path to the package source (loaded with pkgload if
 #                     svytmle is not installed)
 # Writes equivalence_report_sim.md next to the package root; exits nonzero
 # on failure.
 # =====================================================================
-REF <- Sys.getenv("SVYTMLE_REF", "../survey-tmle2")
+REF <- Sys.getenv("SVYTMLE_REF", "../Survey-TMLE-codes")
 PKG <- Sys.getenv("SVYTMLE_PKG", ".")
 dir.create(file.path(PKG, "dev", "equivalence"), recursive = TRUE, showWarnings = FALSE)
 

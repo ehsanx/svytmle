@@ -1,6 +1,7 @@
 # Run from the package checkout with the candidate version installed.
 # Rscript inst/equivalence/equiv_nhanes.R E3
-# SVYTMLE_REF points to survey-tmle2. Optional SVYTMLE_J2 points to upload3/output/single.
+# SVYTMLE_REF selects the reference checkout. SVYTMLE_ANALYTIC can supply rebuilt frames.
+# Optional SVYTMLE_J2 selects the archived single-imputation output directory.
 # With no example arguments, verify the archive only. Explicit examples each perform two fits.
 ids <- commandArgs(trailingOnly = TRUE)
 stopifnot(all(ids %in% paste0("E", 1:4)))
@@ -19,13 +20,16 @@ if (nzchar(archive)) {
 if (!length(ids) && !nzchar(archive)) stop("Supply an example ID or set SVYTMLE_J2 to the archived output folder.")
 if (length(ids)) {
   suppressPackageStartupMessages({library(svytmle); library(survey); library(surveyCV); library(tmle)})
-  ref <- Sys.getenv("SVYTMLE_REF", "../survey-tmle2")
+  ref <- Sys.getenv("SVYTMLE_REF", "../Survey-TMLE-codes")
+  analytic <- Sys.getenv("SVYTMLE_ANALYTIC", file.path(ref, "Nhanes", "analytic"))
   reference <- new.env()
-  sys.source(file.path(ref, "codes", "estimators.R"), envir = reference)
+  paths <- file.path(ref, c("R", "codes"), "estimators.R")
+  stopifnot(any(file.exists(paths)))
+  sys.source(paths[file.exists(paths)][1L], envir = reference)
   learners <- c("SL.glm", "SL.earth", "SL.glmnet")
 }
 for (id in ids) {
-  obs <- readRDS(file.path(ref, "Nhanes", "analytic", paste0(id, "_imputed.rds")))
+  obs <- readRDS(file.path(analytic, paste0(id, "_imputed.rds")))
   covs <- attr(obs, "covs")
   domain <- which(obs$inpop)
   mm <- model.matrix(~ ., droplevels(obs[domain, covs, drop = FALSE]))[, -1, drop = FALSE]
